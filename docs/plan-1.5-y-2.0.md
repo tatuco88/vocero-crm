@@ -1,5 +1,10 @@
 # Plan: Vocero 1.5 y 2.0
 
+> **Nota histórica (2026-12-02):** este plan se escribió bajo la constitución
+> 1.4.0. Su regla «una instancia = un negocio» fue reemplazada por la
+> constitución 1.5.0 y ADR-003: una instalación self-hosted puede alojar varios
+> negocios aislados. El resto del plan conserva su contexto y fecha originales.
+
 Fecha: 2026-10-07. Estado: la 1.5.0 se publicó el 2026-10-08. La sección
 2.0.0 se reescribió ese mismo día y se discute en los issues del hito
 **2.0.0** del repositorio.
@@ -19,7 +24,8 @@ contra Nea; y qué tan fácil es desplegar y leer el repositorio.
 
 ## Principios que no cambian
 
-1. **Una instancia = un negocio.** Multi-empresa es cosa de la edición cloud.
+1. **[Histórico, supersedido el 2026-12-02]** Una instancia = un negocio.
+   Multi-empresa es cosa de la edición cloud.
 2. **Solo la Cloud API oficial.** Nada de WhatsApp por código QR: Meta banea
    números y las credenciales quedan en claro.
 3. **`/api/bot/*` es un contrato público y se congela.** Quien tenga su propio

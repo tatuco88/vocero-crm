@@ -1,5 +1,10 @@
 # Implementation Plan: Vocero CRM — Núcleo v1
 
+> **Nota histórica (2026-12-02):** la escala de este plan describe la primera
+> versión, bajo el supuesto de un negocio por instalación. La constitución
+> 1.5.0 y ADR-003 aprobaron varias organizaciones por instalación; esta
+> estimación no es un objetivo de capacidad para el modo multiempresa.
+
 **Branch**: `001-vocero-core` | **Date**: 2026-07-09 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/001-vocero-core/spec.md`
@@ -44,7 +49,7 @@ standalone) · sin colas externas (background in-process) · dependencias runtim
 Meta Cloud API + LLM opcional (Constitución II endurecida) · repo público: cero
 secretos/nombres privados
 
-**Scale/Scope**: una instancia = un negocio; ~15 tablas; 8 user stories; equipo de
+**Scale/Scope original**: un negocio por instalación; ~15 tablas; 8 user stories; equipo de
 operación pequeño (<10 usuarios); volumen WhatsApp de PyME (miles de mensajes/mes)
 
 ## Constitution Check

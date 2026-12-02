@@ -6,6 +6,12 @@
 
 **Status**: Draft
 
+> **Nota histórica (2026-12-02):** esta spec definió el alcance original de
+> una sola organización por instalación. Esa regla de producto fue reemplazada
+> por la constitución 1.5.0 y ADR-003. Las historias y criterios de la versión
+> inicial siguen describiendo el comportamiento que se implementó entonces;
+> no son el diseño de la futura capacidad multiempresa.
+
 **Input**: Vocero CRM: CRM de WhatsApp con agente de IA, open source (MIT), self-hosted y
 gratuito, diseñado para que agencias de IA lo desplieguen en el VPS de sus clientes (una
 instancia = un negocio). Incluye bandeja en tiempo real, contactos + pipeline kanban,

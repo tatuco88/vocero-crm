@@ -18,6 +18,12 @@ cloud a este proyecto, considerando sus diferencias».
 **Carril**: ciclo completo (Principio VI): migración nueva (`0027_api_v1_mcp`),
 bandera de despliegue nueva (`API_V1`), rutas públicas nuevas.
 
+> **Nota de alcance (2026-12-02):** esta spec documenta el contrato original,
+> donde `/api/bot/*` resolvía la única organización de la instancia. La
+> constitución 1.5.0 y ADR-003 aprobaron varias organizaciones. La autenticación
+> y el enrutamiento del cerebro deberán cambiar en una feature de ciclo completo;
+> esta nota no modifica el contrato que implementa actualmente el código.
+
 ## Qué es
 
 «Vocero agent first»: el dueño le pide a Claude «quiero que mi agente agende
@@ -30,7 +36,7 @@ scripts. Detalle de uso en [docs/api-v1.md](../../docs/api-v1.md).
 | Cloud | Raíz |
 |---|---|
 | `API_V1_ORGS` (lista de subdominios o `*`) | `API_V1=on` (módulo opcional, ADR-001; apagado = 404 en toda la superficie) |
-| La organización se cruza con el Host (subdominio) | Una instancia = un negocio: la credencial tiene que ser de la organización de la instancia (`resolveInstanceOrg`) |
+| La organización se cruza con el Host (subdominio) | Contrato original de una sola organización: la credencial se cruza con `resolveInstanceOrg`; la futura ruta multiempresa está especificada en ADR-003 |
 | Acceso por agencias y capacidades (`resolveAccess`, `canAccess`) | La membresía: `owner`/`admin` configuran (`canConfigure`), cualquier miembro lee y opera (`src/server/api-v1/acceso.ts`) |
 | Servidor OAuth en el subdominio de cada negocio | En el origen de `APP_BASE_URL`; el login acepta `?next=` solo hacia `/oauth/authorize` |
 | `withConfigurationAuth` | `withApiSettingsAuth` (sesión + bandera + `canConfigure`) |

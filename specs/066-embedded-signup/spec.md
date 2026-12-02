@@ -157,8 +157,11 @@ Documentado en [docs/embedded-signup.md](../../docs/embedded-signup.md):
 ## Fuera de alcance
 
 - Coexistencia (ver tabla de arriba).
-- Modo Tech Provider multi-cliente (la agencia conecta números de varios
-  negocios en una instancia): una instancia = un negocio.
+- Alta multi-cliente como Meta Tech Provider: esta feature conserva el flujo
+  original de Embedded Signup para una organización. Vocero aprobó después el
+  uso de varias organizaciones por instancia (constitución 1.5.0, ADR-003), pero
+  el flujo de Meta Tech Provider sigue fuera de esta feature y requiere su propia
+  especificación y verificación con Meta.
 - Desautorización y callback de eliminación de datos de la app.
 
 ## Criterios de aceptación

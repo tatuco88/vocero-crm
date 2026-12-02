@@ -1,63 +1,65 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Versión: 1.3.0 → 1.4.0
+Versión: 1.4.0 → 1.5.0
 
 Cambios:
-  - Principio II "Soberanía / Self-Hosted" → EXPANDIDO: la lista cerrada de
-    dependencias de runtime gana una tercera categoría, **conectores
-    opcionales**, admisible SOLO bajo cinco condiciones (apagados por defecto
-    tras una bandera de despliegue, aislados tras adaptador dedicado con
-    contrato público, instancia completa sin ellos con degradación definida,
-    credenciales cifradas del propio negocio, y verificables en CI apagados y
-    encendidos). La frase de prohibición se acota: de "PROHIBIDO en v1 … y
-    servicios de Google" a "PROHIBIDO como dependencia del núcleo", con la vía
-    única del conector opcional para servicios de terceros.
-  - Principios I, III, IV, V, VI, VII, VIII y IX: íntegros (sin cambio).
-  - "Restricciones de Plataforma y Seguridad": sin cambio — su regla de
-    aislamiento tras adaptadores dedicados ya cubre a los conectores.
-  - Governance: sin cambio.
+  - Preámbulo: una instalación lógica puede alojar varios negocios
+    independientes.
+  - Principio III "Multi-Tenancy Real" → EXPANDIDO: el producto debe servir
+    varios tenants; exige membresía validada, alcance de tenant en peticiones,
+    consultas y trabajos en segundo plano, y define los límites del operador.
+  - Principio VIII "Foco Vertical" → EXPANDIDO: una agencia puede atender
+    varios negocios desde una instalación; billing, autoservicio público,
+    marketing masivo y una plataforma SaaS central siguen fuera del alcance.
+  - "Restricciones de Plataforma y Seguridad": el superadmin crea organizaciones
+    por un flujo controlado e invita a su dueño con un enlace de un solo uso;
+    registro público cerrado por defecto; el superadmin no obtiene acceso
+    automático al contenido del tenant.
+  - Principios I, II, IV, V, VI, VII, IX y Governance: sin cambio.
 
-Bump: MINOR (1.3.0 → 1.4.0) — expansión material de un principio; no elimina ni
-redefine nada de forma incompatible: una instancia default sigue cumpliendo
-exactamente la promesa vigente ("un VPS, un dominio, credenciales de Meta y un
-token de OpenRouter. Nada más").
+Bump: MINOR (1.4.0 → 1.5.0) — expansión material de los principios III y VIII.
+La soberanía y el aislamiento de cada negocio siguen siendo requisitos.
 
 Motivación:
-  El canal de Instagram (014 / ADR-001) entró como integración opcional detrás
-  de CHANNELS sin tocar este principio, porque es la misma Meta Graph API del
-  canal permitido. El motor de agendamiento (feature 015) necesita Zoom y
-  Google — proveedores nuevos — y el principio no daba ninguna vía, ni siquiera
-  apagados por defecto; la única salida habría sido "cada quien su fork", que
-  ADR-001 ya demostró insostenible (la rama 004-motor-agenda quedó irrescatable
-  en 26 días: 76 commits atrás y migración colisionada). La soberanía que el
-  principio protege no se toca: el costo lo paga únicamente la instancia que
-  enciende la bandera y pega SUS credenciales, y la condición 5 lo vuelve
-  verificable en vez de prometido.
-  Propuesta por escrito y ratificación del responsable (2026-08-26):
-  specs/015-motor-agenda-universal/enmienda-constitucional.md.
+  Vocero quiere alojar los CRM de varios clientes en una instalación
+  self-hosted para evitar despliegues duplicados. El esquema ya usa
+  organizaciones, pero la autenticación, el cerebro y WhatsApp todavía
+  presuponen una organización o línea única. El cambio autoriza el objetivo,
+  no declara implementadas esas capacidades ni promete una carga concreta.
+  El responsable del proyecto ratificó el modelo el 2026-12-02 tras elegir:
+  solo el operador crea organizaciones; el dueño entra por invitación de un
+  solo uso y fija su contraseña; el operador no ve chats por defecto.
 
 Plantillas dependientes:
-  - .specify/templates/spec-template.md — ✅ compatible (sin cambios).
-  - .specify/templates/plan-template.md — ✅ compatible; su Constitution Check
-    se evalúa contra esta versión (un conector externo pasa el gate si y solo
-    si cumple las cinco condiciones).
-  - .specify/templates/tasks-template.md — ✅ compatible.
-  - CLAUDE.md — ✅ actualizado en este mismo cambio (regla de Soberanía).
+  - .specify/templates/spec-template.md — ✅ compatible; sin cambio.
+  - .specify/templates/plan-template.md — ✅ compatible; conserva el gate
+    constitucional genérico y exige evaluar aislamiento por tenant en la nueva
+    feature.
+  - .specify/templates/tasks-template.md — ✅ compatible; sin cambio.
+  - AGENTS.md, README.md, CLAUDE.md, docs/plan-1.5-y-2.0.md y ADR-003 —
+    ✅ sincronizados o marcados como históricos en este cambio.
 
 TODOs diferidos:
-  - Deuda documental heredada de la 1.3.0 (features entre `003` y la app 1.2.0
-    sin spec): sigue igual; esta enmienda no la toca.
+  - Implementación de alta de tenants, membresías, permisos de operador,
+    invitación de un solo uso, configuración del cerebro por organización,
+    varias líneas de WhatsApp, y acceso temporal de soporte: requiere specs de
+    ciclo completo antes de tocar datos o contratos.
+  - La invitación no requiere un proveedor de correo como dependencia del
+    núcleo; el primer flujo puede mostrar un enlace de un solo uso para que el
+    operador lo comparta.
 -->
 
 # Vocero CRM Constitution
 
 Vocero CRM es un CRM de WhatsApp con agente de IA, open source (MIT), self-hosted y
-gratuito, diseñado para que las agencias de IA lo desplieguen en el VPS de sus
-clientes: una instancia = un negocio. Esta constitución define las reglas no
-negociables del producto. Aplica a todas las fases del flujo de trabajo (specify,
-plan, tasks, implement). Cualquier conflicto entre una decisión de implementación y
-esta constitución SE RESUELVE A FAVOR de esta constitución.
+gratuito, diseñado para que una agencia pueda atender a varios negocios desde una
+instalación propia. Una instancia lógica aloja organizaciones independientes; los
+datos, usuarios, credenciales y conversaciones de cada organización quedan aislados.
+Esta constitución define las reglas no negociables del producto. Aplica a todas las
+fases del flujo de trabajo (specify, plan, tasks, implement). Cualquier conflicto entre
+una decisión de implementación y esta constitución SE RESUELVE A FAVOR de esta
+constitución.
 
 ## Core Principles
 
@@ -123,15 +125,27 @@ fuga de soberanía que rompe la promesa "gratis y tuyo".
 
 ### III. Multi-Tenancy Real
 
-El sistema sirve a organizaciones independientes desde una sola instancia lógica.
-En Vocero cada instancia sirve a UN negocio, pero el modelo de datos es
-multi-tenant real (organización del plugin de auth) para mantener el aislamiento
-exigible y no cerrar la puerta a evoluciones.
+El sistema sirve a varias organizaciones independientes desde una sola instancia
+lógica. Cada organización representa a un negocio cliente y es la frontera de
+aislamiento de sus datos, usuarios, permisos, canales y configuración.
 
-- Cada organización (tenant) gestiona sus propios usuarios, roles y permisos.
-- El identificador de tenant (`organization_id`) es un parámetro de primer nivel en
-  el modelo de datos y en la capa de acceso a datos, no un campo opcional añadido a
-  posteriori. Toda tabla de dominio lo lleva NOT NULL e indexado org-first.
+- Cada organización (tenant) gestiona sus propios miembros, roles, conversaciones,
+  contactos, pipeline, marca, conocimiento y agente.
+- El servidor obtiene la organización activa de una membresía autenticada y la
+  valida en cada petición. Un identificador enviado por el navegador no concede
+  acceso.
+- El identificador de tenant (`organization_id`) es de primer nivel en el modelo
+  y en la capa de acceso a datos. Toda tabla de dominio lo lleva NOT NULL e
+  indexado org-first; toda consulta limita su alcance al tenant autorizado.
+- Webhooks, credenciales de servicio y trabajos en segundo plano resuelven la
+  organización mediante asociaciones persistidas y autenticadas; no confían en un
+  `organization_id` arbitrario del payload.
+- El **superadmin de la instalación** es un rol de plataforma, distinto de los
+  roles `owner`/`admin` de cada organización. Puede crear y suspender
+  organizaciones y consultar métricas operativas agregadas; no es miembro de
+  los tenants por defecto y no obtiene acceso automático a chats, contactos,
+  archivos ni fichas. El acceso de soporte requiere una concesión explícita,
+  temporal y auditable del tenant.
 
 **Rationale**: Multi-tenancy diseñado desde el inicio evita reescrituras costosas y
 hace cumplible el aislamiento del Principio I.
@@ -219,10 +233,10 @@ de deuda oculta; hacerlas visibles permite corregirlas a tiempo.
 
 ### VIII. Foco Vertical — CRM de Conversaciones y Leads de WhatsApp
 
-Es un CRM de conversaciones y leads de WhatsApp que las agencias despliegan para
-negocios. No es plataforma de marketing masivo, ni constructor visual de flujos, ni
-herramienta de scraping. Lo que no ayude a *atender, organizar y convertir
-conversaciones de WhatsApp de UN negocio* se rechaza.
+Es un CRM de conversaciones y leads de WhatsApp para las agencias y los negocios
+que atienden. Una instalación puede alojar varios negocios independientes; cada
+feature debe servir a la agencia operadora o a uno de esos negocios. No es plataforma
+de marketing masivo, constructor visual de flujos ni herramienta de scraping.
 
 - El modelo de datos y los flujos MUST reflejar ese dominio: contactos que escriben
   por WhatsApp, conversaciones con ventana de 24h, leads en un pipeline, un agente
@@ -230,9 +244,9 @@ conversaciones de WhatsApp de UN negocio* se rechaza.
 - WhatsApp Cloud API es el canal; el producto es el CRM. Features de canal que no
   sirvan a atender/organizar/convertir (broadcast masivo, scraping de números,
   flujos visuales genéricos) quedan FUERA del alcance de v1.
-- Toda feature MUST servir a la agencia que despliega o al negocio que opera UNA
-  instancia. Lo que solo sirva a una plataforma centralizada (billing, planes,
-  multi-instancia) queda FUERA.
+- Toda feature MUST servir a la agencia operadora o a uno de los negocios de la
+  instancia. Billing, planes comerciales, autoservicio público y una plataforma
+  SaaS central quedan FUERA salvo una decisión futura explícita.
 
 **Rationale**: Un foco vertical explícito mantiene el modelo de datos alineado con el
 negocio real y da un criterio claro para aceptar o rechazar alcance.
@@ -287,9 +301,13 @@ Estas restricciones derivan de los Principios I y II y son verificables en revis
   través de adaptadores dedicados (cliente Graph API propio, adaptador LLM
   OpenRouter-compatible), no dispersas por el dominio.
 - **Instancia pública endurecida**: las rutas de mock/desarrollo devuelven 404
-  incondicional en producción; el registro se cierra tras la primera organización
-  (salvo habilitación explícita); los entornos de prueba internos JAMÁS alcanzan la
-  API real de WhatsApp.
+  incondicional en producción; el registro público permanece cerrado por defecto;
+  solo el superadmin crea organizaciones por un flujo restringido e invita al dueño
+  con un enlace de un solo uso para que establezca su contraseña. El dueño administra
+  los miembros de su organización. El superadmin puede suspenderla sin borrar datos,
+  pero no accede al contenido del tenant automáticamente. El soporte requiere una
+  concesión explícita, temporal y auditable. Los entornos de prueba internos JAMÁS
+  alcanzan la API real de WhatsApp.
 
 ## Flujo de Desarrollo y Puertas de Calidad
 
@@ -334,4 +352,4 @@ práctica, convención o preferencia; ante un conflicto, gana la constitución.
 - **Propagación**: al enmendar la constitución se revisan y, si procede, se actualizan
   las plantillas dependientes (plan, spec, tasks).
 
-**Version**: 1.4.0 | **Ratified**: 2026-07-09 | **Last Amended**: 2026-08-26
+**Version**: 1.5.0 | **Ratified**: 2026-07-09 | **Last Amended**: 2026-12-02
