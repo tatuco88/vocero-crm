@@ -82,7 +82,12 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("el despacho respeta el interruptor", () => {
   it("encendido: se encola el turno y el cliente ve «escribiendo…»", async () => {
-    cola.push([CONV_ABIERTA], [{ enabled: true }], [{ type: "text", text: "¿Cuánto cuesta la limpieza?" }]);
+    cola.push(
+      [{ slug: "principal", status: "active" }],
+      [CONV_ABIERTA],
+      [{ enabled: true }],
+      [{ type: "text", text: "¿Cuánto cuesta la limpieza?" }]
+    );
     await despacharAlCerebro("cv_1", "org_1", "msg_1");
     expect(encolarDespacho).toHaveBeenCalledWith({
       organizationId: "org_1",
@@ -94,39 +99,48 @@ describe("el despacho respeta el interruptor", () => {
   });
 
   it("078 — un «Hola» espera la ventana larga", async () => {
-    cola.push([CONV_ABIERTA], [{ enabled: true }], [{ type: "text", text: "Hola" }]);
+    cola.push(
+      [{ slug: "principal", status: "active" }],
+      [CONV_ABIERTA],
+      [{ enabled: true }],
+      [{ type: "text", text: "Hola" }]
+    );
     await despacharAlCerebro("cv_1", "org_1", "msg_1");
     expect(encolarDespacho).toHaveBeenCalledWith(expect.objectContaining({ ventanaMs: 8000 }));
   });
 
   it("apagado: no se encola, queda en la bandeja", async () => {
-    cola.push([CONV_ABIERTA], [{ enabled: false }]);
+    cola.push([{ slug: "principal", status: "active" }], [CONV_ABIERTA], [{ enabled: false }]);
     await despacharAlCerebro("cv_1", "org_1", "msg_1");
     expect(encolarDespacho).not.toHaveBeenCalled();
     expect(mostrarEscribiendo).not.toHaveBeenCalled();
   });
 
   it("sin perfil: no se encola", async () => {
-    cola.push([CONV_ABIERTA], []);
+    cola.push([{ slug: "principal", status: "active" }], [CONV_ABIERTA], []);
     await despacharAlCerebro("cv_1", "org_1", "msg_1");
     expect(encolarDespacho).not.toHaveBeenCalled();
   });
 
   it("la conversación pausada sigue mandando, aunque el interruptor esté encendido", async () => {
-    cola.push([{ ...CONV_ABIERTA, aiEnabled: false }], [{ enabled: true }]);
+    cola.push(
+      [{ slug: "principal", status: "active" }],
+      [{ ...CONV_ABIERTA, aiEnabled: false }],
+      [{ enabled: true }]
+    );
     await despacharAlCerebro("cv_1", "org_1", "msg_1");
     expect(encolarDespacho).not.toHaveBeenCalled();
   });
 });
 
 const encender = (enabled: boolean) =>
-  PUT(
+  (cola.unshift([{ slug: "principal", status: "active" }]), PUT(
     new Request("http://crm.test/api/agent/profile", {
       method: "PUT",
       headers: { "content-type": "application/json", origin: "http://crm.test" },
       body: JSON.stringify({ enabled }),
     })
-  );
+  ));
 
 describe("PUT /api/agent/profile {enabled}", () => {
   it("sin cerebro configurado → 409 sin_cerebro y no se guarda", async () => {

@@ -33,6 +33,7 @@ export function AppShell({
   apariencia,
   commit,
   agenda = false,
+  isInstanceAdmin = false,
   kicker,
   aviso = null,
   esperando = null,
@@ -46,6 +47,7 @@ export function AppShell({
   commit?: ResolvedCommit;
   /** 015 — ¿esta instancia tiene agenda? Lo decide el servidor. */
   agenda?: boolean;
+  isInstanceAdmin?: boolean;
   /** 028 — La etiqueta bajo el logo (`navKicker`). */
   kicker?: string;
   /**
@@ -103,6 +105,7 @@ export function AppShell({
         role={role}
         apariencia={apariencia}
         agenda={agenda}
+        isInstanceAdmin={isInstanceAdmin}
         kicker={kicker}
         open={navOpen}
         onClose={() => setNavOpen(false)}

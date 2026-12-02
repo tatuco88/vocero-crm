@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -278,15 +278,29 @@ export async function tomarPendientes(
     .select()
     .from(schema.dispatch)
     .where(
-      or(
-        and(
-          eq(schema.dispatch.status, "pendiente"),
-          lte(schema.dispatch.notBefore, ahora)
+      and(
+        or(
+          and(
+            eq(schema.dispatch.status, "pendiente"),
+            lte(schema.dispatch.notBefore, ahora)
+          ),
+          // Lease vencido: el worker que la tomó murió a mitad.
+          and(
+            eq(schema.dispatch.status, "en_vuelo"),
+            lte(schema.dispatch.leasedUntil, ahora)
+          )
         ),
-        // Lease vencido: el worker que la tomó murió a mitad.
-        and(
-          eq(schema.dispatch.status, "en_vuelo"),
-          lte(schema.dispatch.leasedUntil, ahora)
+        exists(
+          db
+            .select({ id: schema.organization.id })
+            .from(schema.organization)
+            .where(
+              and(
+                eq(schema.organization.id, schema.dispatch.organizationId),
+              eq(schema.organization.slug, "principal"),
+                eq(schema.organization.status, "active")
+              )
+            )
         )
       )
     )

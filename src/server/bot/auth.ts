@@ -1,8 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { apiError } from "@/lib/api";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 import { markBotSeen } from "@/server/bot/status";
+import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
 
 /**
  * Autenticación de la API de servicio `/api/bot/*`.
@@ -85,19 +87,39 @@ function validBotKey(provided: string | null): boolean {
 }
 
 /**
- * Organización única de la instancia (self-hosted, un negocio). Cacheada en
- * memoria: la instancia jamás cambia de organización en runtime.
+ * Compatibilidad temporal del cerebro global: hasta la fase 3, solo atiende
+ * `principal`. Cada llamada vuelve a comprobar que siga activa.
  */
 let cachedOrgId: string | null = null;
 
 export async function resolveInstanceOrg(): Promise<string | null> {
-  if (cachedOrgId) return cachedOrgId;
   const db = getDb();
+  if (cachedOrgId) {
+    const [cached] = await db
+      .select({ id: schema.organization.id, slug: schema.organization.slug })
+      .from(schema.organization)
+      .where(
+        and(
+          eq(schema.organization.id, cachedOrgId),
+          eq(schema.organization.status, "active")
+        )
+      )
+      .limit(1);
+    if (cached && puedeUsarCerebroGlobal(cached.slug)) return cached.id;
+    cachedOrgId = null;
+  }
   const rows = await db
-    .select({ id: schema.organization.id })
+    .select({ id: schema.organization.id, slug: schema.organization.slug })
     .from(schema.organization)
+    .where(
+      and(
+        eq(schema.organization.slug, "principal"),
+        eq(schema.organization.status, "active")
+      )
+    )
     .limit(1);
-  cachedOrgId = rows[0]?.id ?? null;
+  const principal = rows.find((organization) => puedeUsarCerebroGlobal(organization.slug));
+  cachedOrgId = principal?.id ?? null;
   return cachedOrgId;
 }
 

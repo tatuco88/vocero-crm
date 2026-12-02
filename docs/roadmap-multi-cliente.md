@@ -1,0 +1,72 @@
+# Roadmap: varios clientes y varios teléfonos
+
+**Estado:** fase 0 ratificada; fase 1 implementada localmente, gates pendientes
+**Objetivo:** una instalación de Vocero atiende a varias empresas aisladas. Cada empresa tiene su equipo, configuración de agente y uno o más números oficiales de WhatsApp Cloud API.
+
+## Decisión de alcance ratificada
+
+La constitución 1.5.0 permite que una sola instancia lógica aloje varios negocios (organizaciones/tenants). El responsable ratificó el cambio de alcance y el modelo operativo el 2026-12-02. Antes de implementar una función observable o una migración siguen siendo obligatorios sus specs y planes de ciclo completo.
+
+La decisión ratificada está en [la enmienda multiempresa](propuesta-enmienda-multiempresa.md) y [ADR-003](adr-003-organizaciones-multiples.md): solo el superadmin crea organizaciones e invita a sus dueños mediante una invitación de un solo uso; cada dueño administra su equipo. El superadmin puede suspender una organización, pero no obtiene acceso automático a sus conversaciones o datos comerciales.
+
+El límite de seguridad no cambia: cada negocio solo puede ver y modificar sus datos, credenciales, conversaciones y configuración. La organización sigue siendo la frontera de tenant y toda consulta de dominio debe llevar su alcance.
+
+## Situación actual comprobada
+
+- El esquema ya incorpora `organization_id` y el helper `scoped()`; eso da una base útil, pero todavía hay que auditar cada ruta, tarea y consulta para demostrar aislamiento completo.
+- El alta inicial crea `principal` y su primer propietario-superadmin. La fase 1 añade administración, invitaciones, selección de organización activa y validación de membresía; faltan gates y verificación antes de desplegar.
+- La API del cerebro usa `BOT_API_KEY` global, y el despacho usa `BRAIN_DISPATCH_URL` global. `resolveInstanceOrg()` busca y cachea la primera organización.
+- WhatsApp Cloud API ya enruta webhooks por `phone_number_id`, pero `meta_credentials_org_uq` permite una sola conexión por organización. El envío saliente busca credenciales por organización, así que todavía no puede elegir entre varias líneas.
+- Las credenciales de WhatsApp se cifran en reposo y las conexiones existentes ya tienen una fila que se puede migrar conservando su organización.
+
+Referencias: `src/server/auth/on-signup.ts`, `src/lib/auth/session.ts`, `src/server/bot/auth.ts`, `src/server/brains/config.ts`, `src/lib/db/schema.ts`, `src/server/whatsapp/credentials.ts` y `src/server/inbox/send.ts`.
+
+## Modelo de producto propuesto
+
+- **Un cliente = una organización.** Sus usuarios, contactos, conversaciones, pipeline, marca, conocimiento y agente pertenecen a esa organización.
+- **Un usuario puede tener membresía en una o varias organizaciones.** La organización activa se selecciona explícitamente y el servidor verifica que el usuario sea miembro antes de atender una petición.
+- **Una organización puede conectar varios números de WhatsApp Cloud API.** Al principio todos comparten la bandeja, el pipeline y el perfil del agente de esa organización.
+- **Cada conversación conserva el número por el que entró.** Las respuestas salen por ese mismo número. Al iniciar una conversación manual, el agente elige la línea de salida.
+- **Cada organización tiene su propia conexión al cerebro.** El cuerpo de una petición nunca puede escoger libremente otro `organization_id` para cambiar de tenant.
+- La primera versión de esta capacidad la opera el dueño de la plataforma con invitaciones controladas. No incluye cobros, planes, autoservicio público ni una plataforma SaaS completa.
+
+## Fases
+
+| Fase | Trabajo | Criterio para avanzar |
+|---|---|---|
+| **0. Ratificar el alcance — completada** | Ratificar la enmienda constitucional y definir el alta por operador, invitación de un solo uso, suspensión sin borrado y ausencia de acceso automático del operador a los chats. | Constitución 1.5.0 y ADR-003 aceptado el 2026-12-02. |
+| **1. Contexto de organización — implementación local** | Incorporar selección de organización activa; verificar la membresía en cada petición; soportar invitaciones y alta controlada de otra empresa; evitar que IDs enviados por el navegador determinen el tenant. Conservar el acceso de la organización existente tras actualizar. | Pendiente: ejecutar gates y comprobar flujos con dos organizaciones antes de cerrar la fase. |
+| **2. Aislamiento completo** | Auditar consultas HTTP, componentes de servidor, SSE, webhooks, adjuntos, búsquedas, exportaciones y trabajos en segundo plano. Añadir comprobaciones de aislamiento entre tenants y revisar rate limits y errores para que no revelen datos. | Las verificaciones cubren lectura y escritura cruzadas, eventos en vivo, archivos y procesamiento asíncrono; no hay rutas de dominio sin alcance validado. |
+| **3. Cerebro por organización** | Sustituir la configuración única por credenciales de API y destino de despacho asociados a cada organización. Guardar secretos cifrados o hashes de verificación, permitir rotación/revocación y resolver el tenant desde la credencial autenticada o la conversación. Mantener compatibilidad de actualización para la instalación actual. | Dos organizaciones usan cerebros y secretos distintos; una petición autenticada para una no puede leer ni modificar la otra. |
+| **4. Varios teléfonos por organización** | Permitir varias conexiones Cloud API por negocio; conservar token cifrado por conexión; enrutar eventos, estados, medios, plantillas y respuestas por la conexión correcta. Asociar la conversación a su línea de entrada y permitir elegir línea para conversaciones iniciadas manualmente. Desconectar una línea sin borrar las demás ni sus conversaciones. | Dos números de prueba de una organización reciben y envían correctamente; un mensaje de una línea nunca sale por otra y una segunda organización permanece aislada. |
+| **5. Operación y capacidad** | Medir actividad, errores de Meta, reintentos y pendientes por organización y por línea, sin registrar secretos. Limitar abusos por tenant y observar CPU, memoria, Postgres y latencia durante el piloto compartido. Antes de ejecutar varias réplicas, reemplazar el bus SSE en memoria por uno compartido y definir dónde corren los workers. | El piloto tiene métricas y alertas operativas; las decisiones de VPS dedicado o réplicas se basan en carga observada y límites reales del proveedor. |
+| **6. Piloto gradual** | Migrar la organización actual sin cambiar sus IDs ni perder datos; conectar una segunda empresa de prueba; luego incorporar clientes reales de forma escalonada (2, 3 y hasta 5 inicialmente). Revisar métricas y fallos antes de aumentar. | Cada etapa funciona durante el periodo acordado sin cruces de datos, pérdida de webhooks ni crecimiento sostenido de pendientes; queda documentado el consumo real. |
+
+## Orden recomendado
+
+1. Especificar e implementar selección de organización y aislamiento de extremo a extremo.
+2. Llevar las credenciales del cerebro y el despacho al ámbito de cada organización.
+3. Añadir varias líneas de WhatsApp por organización y asociar cada conversación a su línea.
+4. Instrumentar el servicio y hacer el piloto con pocos clientes antes de aumentar la carga.
+
+No conviene empezar por aumentar CPU: primero hay que corregir el enrutamiento y aislamiento que hoy presuponen una sola empresa. El servidor actual puede servir para un piloto pequeño si sus cuotas reales lo permiten; este roadmap no promete capacidad para picos de producción sin medirlos.
+
+## Migración y compatibilidad
+
+- Las tablas y filas de la instalación actual mantienen sus `organization_id` e identificadores.
+- La conexión de WhatsApp actual se convierte en la primera línea de su organización, preservando el secreto cifrado y el `phone_number_id`.
+- Los cambios de esquema serán migraciones aditivas revisadas; no se borran conexiones ni conversaciones como parte del despliegue.
+- Las llaves y destinos globales actuales solo se traducen a la organización existente durante una ruta de actualización definida. No se reutilizan para autenticar a todas las organizaciones una vez activado el modo multiempresa.
+- `/api/bot/*`, los webhooks y el evento de despacho son contratos existentes: cada cambio debe estar especificado y mantener compatibilidad o introducir una versión explícita.
+
+## Fuera del primer alcance
+
+- Cobro, suscripciones, cuotas comerciales o panel de facturación.
+- Alta pública abierta de empresas.
+- Varios agentes con perfiles distintos dentro de una misma empresa, asignados por número; inicialmente todas sus líneas comparten el agente de la organización.
+- Canales no oficiales de WhatsApp.
+- Separar la base de datos de cada cliente o desplegar una instancia por empresa como requisito.
+
+## Especificación siguiente
+
+La fase 0 está ratificada y la implementación local de la fase 1 está en `specs/081-organizaciones-y-sesion/`. Faltan sus gates y pruebas de aceptación. Después corresponde la fase 2: auditar consultas, rutas, SSE, webhooks, adjuntos, búsquedas, exportaciones y workers para probar aislamiento de extremo a extremo. La fase de varios teléfonos conserva su propio ciclo completo y modelo de conexión/conversación.

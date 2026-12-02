@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getSessionOrNull } from "@/lib/auth/session";
+import { getSessionOrNull, OrganizationSuspendedError } from "@/lib/auth/session";
 import { guideFirst } from "@/server/onboarding/guide";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,13 @@ export const dynamic = "force-dynamic";
  * a la Bandeja como siempre. Sin sesión, `/inbox` manda al login.
  */
 export default async function Home() {
-  const session = await getSessionOrNull();
+  let session: Awaited<ReturnType<typeof getSessionOrNull>> = null;
+  try {
+    session = await getSessionOrNull();
+  } catch (error) {
+    if (error instanceof OrganizationSuspendedError) redirect("/select-organization?suspended=1");
+    throw error;
+  }
   if (session && (await guideFirst(session))) redirect("/onboarding");
   redirect("/inbox");
 }

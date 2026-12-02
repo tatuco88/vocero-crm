@@ -48,6 +48,7 @@ const prefixes = {
   oauthClient: "vc",
   oauthGrant: "og",
   oauthToken: "ot",
+  invitation: "inv",
   // 070 — chats fijados
   conversationPin: "pin",
   // 072 — reacciones a mensajes

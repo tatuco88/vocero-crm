@@ -8,8 +8,11 @@
 Vocero es un CRM self-hosted y gratuito para negocios que venden por WhatsApp:
 bandeja en tiempo real, pipeline de ventas, el perfil y el conocimiento de tu
 agente, y un **Laboratorio** donde clientes simulados lo evalúan antes de que
-hable con clientes reales. Una instancia = un negocio, en tu propio servidor,
-con tus datos.
+hable con clientes reales. La fase 1 para alojar varias empresas tiene una
+implementación local de organizaciones, invitaciones y selección segura de
+sesión. Aún faltan sus gates, la auditoría de aislamiento, el cerebro por
+organización y las varias líneas de WhatsApp; todavía no está lista para
+clientes reales ni desplegada en producción.
 
 Vocero no trae agente: contesta el que conectas al lado.
 [Nea](https://github.com/kevinrivm/nea-agent) (MIT) es el recomendado y se
@@ -289,9 +292,10 @@ clientes en el teléfono.
 ### 📄 Plantillas · 👥 Multi-usuario · 🔐 Self-hosted
 
 Plantillas con varias variables `{{1}}…{{n}}` y aprobación de Meta
-sincronizada; cuentas de equipo creadas por el propietario (el registro público
-se cierra tras la primera organización); token de WhatsApp cifrado en reposo
-(AES-256-GCM),
+sincronizada; en la versión actual el registro se cierra tras la organización
+inicial. La constitución 1.5.0 aprueba que el operador cree nuevas organizaciones
+e invite a sus dueños con un enlace de un solo uso; esa gestión aún no está
+implementada. Token de WhatsApp cifrado en reposo (AES-256-GCM),
 webhook autenticado en dos capas y cero dependencias de runtime más allá de
 Meta y tu proveedor LLM opcional.
 

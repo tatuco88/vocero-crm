@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AlertTriangle, Bell, BellOff, LogOut, X } from "lucide-react";
+import { AlertTriangle, Bell, BellOff, Building2, LogOut, X } from "lucide-react";
 import { BrandTile } from "@/components/brand-mark";
 import { BotonInstalar } from "@/components/pwa";
 import { BotonActivarAvisos } from "@/components/activar-avisos";
@@ -51,6 +51,7 @@ import {
 } from "@/lib/version";
 import { RESPALDO_MS } from "@/lib/esperando";
 import { publicarParaEsperando } from "@/components/esperando/estado";
+import { OrganizationSwitcher } from "@/components/organization-switcher";
 
 /**
  * Un renglón del menú, como el `side-item` del mockup de la landing: texto
@@ -76,6 +77,7 @@ export function AppNav({
   apariencia,
   commit,
   agenda = false,
+  isInstanceAdmin = false,
   kicker = "CRM · WhatsApp",
   open = false,
   onClose,
@@ -98,6 +100,7 @@ export function AppNav({
    * todavía debe ver la entrada igual.
    */
   agenda?: boolean;
+  isInstanceAdmin?: boolean;
   /** Solo aplica por debajo de `lg`: en escritorio el lateral es fijo. */
   open?: boolean;
   onClose?: () => void;
@@ -289,6 +292,7 @@ export function AppNav({
       version={versionTexto}
       versionTitulo={versionTitulo}
       onSalir={() => void salir()}
+      isInstanceAdmin={isInstanceAdmin}
     />
     <aside
       // Móvil: cajón que se desliza desde la izquierda (siempre montado, así
@@ -324,6 +328,8 @@ export function AppNav({
         </div>
       </div>
 
+      <OrganizationSwitcher />
+
       {/* Grupos con encabezado pequeño, sin letras ni colapsables: se leen
           de arriba abajo como una lista de lo que hay. Un grupo sin título
           (Resultados) es una entrada suelta separada por el espacio. */}
@@ -349,6 +355,13 @@ export function AppNav({
 
       {/* Ajustes va abajo, solo: no es trabajo del día. */}
       {renderItem(SETTINGS_ITEM)}
+
+      {isInstanceAdmin && (
+        <Link href="/platform/organizations" className={navItemClass(false)}>
+          <Building2 className="h-5 w-5 shrink-0 text-text-3" strokeWidth={1.8} aria-hidden />
+          <span>Organizaciones</span>
+        </Link>
+      )}
 
       <div className="mt-1 flex items-center gap-2.5 rounded-sm px-2.5 py-2 hover:bg-accent">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand-text">
@@ -415,6 +428,7 @@ function Riel({
   version,
   versionTitulo,
   onSalir,
+  isInstanceAdmin,
 }: {
   branding: Branding;
   groups: ReturnType<typeof appNavGroups>;
@@ -427,6 +441,7 @@ function Riel({
   version: React.ReactNode;
   versionTitulo: string;
   onSalir: () => void;
+  isInstanceAdmin: boolean;
 }) {
   const [cuenta, setCuenta] = useState(false);
   const cuentaRef = useRef<HTMLDivElement>(null);
@@ -516,6 +531,17 @@ function Riel({
                   {role === "owner" ? "Propietario" : "Equipo"} · En línea
                 </p>
               </div>
+              <OrganizationSwitcher />
+              {isInstanceAdmin && (
+                <Link
+                  href="/platform/organizations"
+                  className={navItemClass(false)}
+                  onClick={() => setCuenta(false)}
+                >
+                  <Building2 className="h-5 w-5 shrink-0 text-text-3" strokeWidth={1.8} aria-hidden />
+                  Organizaciones
+                </Link>
+              )}
               <div className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[13.5px] text-text-2">
                 Tema
                 <ThemeToggle initial={apariencia} />

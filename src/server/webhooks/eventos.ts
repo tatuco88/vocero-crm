@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -97,7 +97,22 @@ export async function tomarEvento(
   const [fila] = await getDb()
     .select()
     .from(schema.webhookEvent)
-    .where(eq(schema.webhookEvent.id, id))
+    .where(
+      and(
+        eq(schema.webhookEvent.id, id),
+        exists(
+          getDb()
+            .select({ id: schema.organization.id })
+            .from(schema.organization)
+            .where(
+              and(
+                eq(schema.organization.id, schema.webhookEvent.organizationId),
+                eq(schema.organization.status, "active")
+              )
+            )
+        )
+      )
+    )
     .limit(1);
   if (!fila) return null;
   return reclamar(fila, ahora);
@@ -115,14 +130,27 @@ export async function tomarPendientes(
     .select()
     .from(schema.webhookEvent)
     .where(
-      or(
-        and(
-          eq(schema.webhookEvent.status, "pendiente"),
-          lte(schema.webhookEvent.notBefore, ahora)
+      and(
+        or(
+          and(
+            eq(schema.webhookEvent.status, "pendiente"),
+            lte(schema.webhookEvent.notBefore, ahora)
+          ),
+          and(
+            eq(schema.webhookEvent.status, "en_proceso"),
+            lte(schema.webhookEvent.leasedUntil, ahora)
+          )
         ),
-        and(
-          eq(schema.webhookEvent.status, "en_proceso"),
-          lte(schema.webhookEvent.leasedUntil, ahora)
+        exists(
+          getDb()
+            .select({ id: schema.organization.id })
+            .from(schema.organization)
+            .where(
+              and(
+                eq(schema.organization.id, schema.webhookEvent.organizationId),
+                eq(schema.organization.status, "active")
+              )
+            )
         )
       )
     )

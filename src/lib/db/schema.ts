@@ -87,6 +87,17 @@ export const organization = pgTable("organization", {
   logo: text("logo"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   metadata: text("metadata"),
+  status: text("status", { enum: ["active", "suspended"] })
+    .notNull()
+    .default("active"),
+}, (t) => [check("organization_status_check", sql`${t.status} in ('active', 'suspended')`)]);
+
+/** Rol de plataforma, independiente de los roles que una persona tiene en cada negocio. */
+export const instanceAdmin = pgTable("instance_admin", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const member = pgTable("member", {
@@ -103,6 +114,7 @@ export const member = pgTable("member", {
 
 export const invitation = pgTable("invitation", {
   id: text("id").primaryKey(),
+  activationTokenHash: text("activation_token_hash"),
   organizationId: text("organization_id")
     .notNull()
     .references(() => organization.id, { onDelete: "cascade" }),
@@ -113,7 +125,7 @@ export const invitation = pgTable("invitation", {
   inviterId: text("inviter_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
-});
+}, (t) => [uniqueIndex("invitation_activation_token_hash_uq").on(t.activationTokenHash)]);
 
 /* ============================================================
  * Dominio (toda tabla lleva organization_id NOT NULL + índice org-first)

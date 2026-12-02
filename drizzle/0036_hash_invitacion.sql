@@ -1,0 +1,2 @@
+ALTER TABLE "invitation" ADD COLUMN "activation_token_hash" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "invitation_activation_token_hash_uq" ON "invitation" USING btree ("activation_token_hash");

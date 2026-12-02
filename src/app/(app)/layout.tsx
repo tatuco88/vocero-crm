@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
-import { getSessionOrNull } from "@/lib/auth/session";
+import { getSessionOrNull, OrganizationSuspendedError } from "@/lib/auth/session";
 import { leerSesion } from "@/lib/auth/leer-sesion";
 import { aparienciaActual } from "@/server/apariencia";
 import { getBranding } from "@/server/branding";
@@ -13,14 +13,22 @@ import { navKicker } from "@/lib/channels";
 import { avisoIaDe } from "@/server/ai/aviso";
 import { AvisoIaBanner } from "@/components/avisos/aviso-ia";
 import { avisoEsperandoDeCookie, ESPERANDO_COOKIE } from "@/lib/esperando";
+import { isInstanceAdmin } from "@/server/auth/plataforma";
 
 export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const session = await getSessionOrNull();
+  let session: Awaited<ReturnType<typeof getSessionOrNull>> = null;
+  try {
+    session = await getSessionOrNull();
+  } catch (error) {
+    if (error instanceof OrganizationSuspendedError) redirect("/select-organization?suspended=1");
+    throw error;
+  }
   if (!session) redirect("/login");
   const branding = await getBranding(session.organizationId);
   const authSession = await leerSesion(await headers());
+  const isPlatformAdmin = await isInstanceAdmin(session.userId);
   // 062 — Para el botón de sol y luna: salta a la pareja del tema actual.
   const { apariencia } = await aparienciaActual(session.organizationId);
   // El agente encendido y sin con qué pensar se ve desde fuera igual que un
@@ -34,6 +42,7 @@ export default async function AppLayout({
 
   return (
     <AppShell
+      key={session.organizationId}
       branding={branding}
       userName={authSession?.user.name ?? "Usuario"}
       role={session.role}
@@ -46,6 +55,7 @@ export default async function AppLayout({
       // prop, igual que los canales de la Bandeja. El nav es un componente de
       // cliente: no puede —ni debe— leer variables de entorno.
       agenda={agendaEnabled()}
+      isInstanceAdmin={isPlatformAdmin}
       kicker={navKicker([...enabledChannels()])}
       aviso={<AvisoIaBanner aviso={aviso} />}
       esperando={{ userId: session.userId, ...avisoEsperando }}

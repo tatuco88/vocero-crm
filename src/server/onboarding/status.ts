@@ -5,6 +5,7 @@ import { agendaEnabled } from "@/server/agenda/flag";
 import { verifyCalendar } from "./calendar-verifiers";
 import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
 import { getBrainHealth } from "@/server/bot/status";
+import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
 
 /**
  * Qué le falta a esta instancia para que el agente conteste (issue #86).
@@ -111,7 +112,7 @@ export async function onboardingStatus(
           ? "Meta dejó de aceptar el token de WhatsApp: vuelve a conectar el número."
           : null,
     },
-    await pasoCerebro(),
+    await pasoCerebro(organizationId, db),
   ];
 
   if (agendaEnabled()) {
@@ -143,8 +144,25 @@ type Perfil = { name: string; instructions: string | null; enabled: boolean };
  * que llevar: dice qué falta y lleva a la guía. Listo cuando el despacho está
  * configurado y el `/health` del cerebro contesta.
  */
-async function pasoCerebro(): Promise<ReadinessStep> {
+async function pasoCerebro(
+  organizationId: string,
+  db: ReturnType<typeof getDb>
+): Promise<ReadinessStep> {
   const base = { key: "brain" as const, label: "Tu agente", href: null };
+  const [organization] = await db
+    .select({ slug: schema.organization.slug })
+    .from(schema.organization)
+    .where(scoped(schema.organization.id, organizationId))
+    .limit(1);
+  if (!puedeUsarCerebroGlobal(organization?.slug)) {
+    return {
+      ...base,
+      status: "pending",
+      nextAction:
+        "Por ahora, esta organización usa la Bandeja manual. La conexión de un cerebro propio llega en la fase siguiente.",
+      problem: null,
+    };
+  }
   const despacho = leerConfigDespacho();
   if (!despacho.active) {
     return {

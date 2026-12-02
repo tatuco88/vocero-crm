@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { requireSession, UnauthorizedError, type SessionContext } from "@/lib/auth/session";
+import {
+  requireSession,
+  OrganizationSuspendedError,
+  UnauthorizedError,
+  type SessionContext,
+} from "@/lib/auth/session";
 
 /** Respuesta de error estándar de la API interna (contrato api.md). */
 export function apiError(
@@ -24,6 +29,9 @@ export function withAuth<Args extends unknown[]>(
     } catch (err) {
       if (err instanceof UnauthorizedError) {
         return apiError(401, "unauthorized", "No autenticado");
+      }
+      if (err instanceof OrganizationSuspendedError) {
+        return apiError(403, "organization_suspended", "La organización está suspendida");
       }
       throw err;
     }

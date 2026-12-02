@@ -10,6 +10,7 @@ import {
   getBrainHealth,
 } from "@/server/bot/status";
 import { estadoDelDespacho } from "@/server/dispatch/estado";
+import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
 
 
 /**
@@ -19,11 +20,16 @@ import { estadoDelDespacho } from "@/server/dispatch/estado";
  */
 export const GET = conSesion(async (session) => {
   const db = getDb();
-  const [rows, health, aiConfigured, dispatch] = await Promise.all([
+  const [rows, organization, health, aiConfigured, dispatch] = await Promise.all([
     db
       .select({ enabled: schema.agentProfile.enabled })
       .from(schema.agentProfile)
       .where(scoped(schema.agentProfile.organizationId, session.organizationId))
+      .limit(1),
+    db
+      .select({ slug: schema.organization.slug })
+      .from(schema.organization)
+      .where(scoped(schema.organization.id, session.organizationId))
       .limit(1),
     getBrainHealth(urlSaludCerebro() ?? undefined),
     isAiConfiguredFor(session.organizationId),
@@ -32,9 +38,11 @@ export const GET = conSesion(async (session) => {
   const status = computeBrainStatus({
     aiConfigured,
     agentEnabled: rows[0]?.enabled ?? false,
-    botKeyConfigured: isBotKeyConfigured(),
-    lastSeenAt: botLastSeenAt(),
-    health,
+    // Hasta la fase 3, la llave, el destino y el health global pertenecen
+    // únicamente a `principal`; no se muestran como disponibles a otro tenant.
+    botKeyConfigured: puedeUsarCerebroGlobal(organization[0]?.slug) && isBotKeyConfigured(),
+    lastSeenAt: puedeUsarCerebroGlobal(organization[0]?.slug) ? botLastSeenAt() : null,
+    health: puedeUsarCerebroGlobal(organization[0]?.slug) ? health : null,
     dispatch,
     now: new Date(),
   });

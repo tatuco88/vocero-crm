@@ -5,8 +5,12 @@ modificación viven ahí; este archivo solo añade lo específico de Claude Code
 
 Vocero es un CRM de WhatsApp open source (MIT), self-hosted, con el perfil y el
 conocimiento del agente y un Laboratorio de auto-evaluación. Desde la 2.0 no
-trae agente: contesta un cerebro conectado al lado (Nea u otro). Una
-instancia = un negocio. Este archivo guía a Claude Code (u otro asistente)
+trae agente: contesta un cerebro conectado al lado (Nea u otro). El rumbo
+aprobado en la constitución 1.5.0 permite varios negocios aislados por
+instalación. La fase 1 de organizaciones múltiples tiene una implementación
+local en curso; faltan sus gates, la auditoría de aislamiento, el cerebro por
+organización y varias líneas de WhatsApp antes de habilitar clientes reales.
+Este archivo guía a Claude Code (u otro asistente)
 para operar y **modificar** este repositorio —
 el caso típico: una agencia adaptando Vocero para un cliente.
 
@@ -86,8 +90,15 @@ Ver [.specify/memory/constitution.md](.specify/memory/constitution.md).
   apagado y encendido. Auth y BD self-hosted.
 - **Seguridad (I)**: secretos cifrados en reposo (AES-256-GCM, `lib/crypto`);
   jamás al cliente ni a logs. El token de WhatsApp solo muestra sus últimos 4.
-- **Multi-tenancy (III)**: `organization_id` NOT NULL en toda tabla de dominio;
-  toda query pasa por `scoped()` de `src/lib/db/tenant.ts`.
+- **Multi-tenancy (III, constitución 1.5.0)**: una organización por cliente y
+  varias organizaciones por instalación; `organization_id` NOT NULL en toda
+  tabla de dominio; toda query pasa por `scoped()` de `src/lib/db/tenant.ts`.
+  El servidor valida la membresía en cada petición. El superadmin de la
+  instalación crea y suspende organizaciones, pero no ve sus conversaciones
+  por defecto. Ese rol de plataforma es distinto de `owner`/`admin` del tenant.
+  Esta arquitectura está aprobada, pero el código aún presupone una sola
+  organización: consulta `docs/roadmap-multi-cliente.md` antes de cambiar auth,
+  cerebro o webhooks.
 - **Idempotencia (IV)**: webhooks dedup por `wa_message_id` UNIQUE; estados
   monotónicos; seeds y migraciones re-ejecutables.
 - **Sandbox del Laboratorio**: las conversaciones `is_test` JAMÁS tocan la API

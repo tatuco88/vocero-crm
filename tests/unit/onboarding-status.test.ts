@@ -44,6 +44,7 @@ const paso = async (key: string) =>
 
 beforeEach(() => {
   rows.clear();
+  rows.set(schema.organization, [{ slug: "principal", status: "active" }]);
   vi.stubEnv("AGENDA", "");
   vi.stubEnv("BRAIN_DISPATCH_URL", "");
   vi.stubEnv("BRAIN_HEALTH_URL", "");

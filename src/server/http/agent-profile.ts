@@ -14,6 +14,7 @@ import { agendaEnabled } from "@/server/agenda/flag";
 import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
 import { getBrainHealth } from "@/server/bot/status";
 import { HORAS_REACTIVACION_MAX } from "@/server/inbox/reactivacion";
+import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
 
 
 export const GET = conSesion(async (session) => {
@@ -82,7 +83,7 @@ export const PUT = conSesion(async (session, req: Request) => {
   // sin un cerebro que conteste dejaría a los clientes sin respuesta creyendo
   // que la tienen; apagarlo siempre se puede.
   if (body.data.enabled === true) {
-    const problema = await problemaDelCerebro();
+    const problema = await problemaDelCerebro(session.organizationId);
     if (problema) return apiError(409, "sin_cerebro", problema);
   }
 
@@ -102,7 +103,15 @@ export const PUT = conSesion(async (session, req: Request) => {
 });
 
 /** Por qué no se puede encender el agente, o `null` si hay cerebro sano. */
-async function problemaDelCerebro(): Promise<string | null> {
+async function problemaDelCerebro(organizationId: string): Promise<string | null> {
+  const [organization] = await getDb()
+    .select({ slug: schema.organization.slug })
+    .from(schema.organization)
+    .where(scoped(schema.organization.id, organizationId))
+    .limit(1);
+  if (!puedeUsarCerebroGlobal(organization?.slug)) {
+    return "La conexión del agente para esta organización se habilitará en la siguiente fase. Por ahora, usa la Bandeja manual.";
+  }
   const despacho = leerConfigDespacho();
   if (!despacho.active) {
     return despacho.problem === "sin_llave"

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { and, eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -38,7 +39,11 @@ function isInternalSignup(): boolean {
   return internalSignupContext().getStore() === true;
 }
 
-const RATE_LIMITED_PATHS = new Set(["/sign-in/email", "/sign-up/email"]);
+const RATE_LIMITED_PATHS = new Set([
+  "/sign-in/email",
+  "/sign-up/email",
+  "/organization/accept-invitation",
+]);
 
 function createAuth() {
   const env = getEnv();
@@ -62,7 +67,13 @@ function createAuth() {
       requireEmailVerification: false,
       minPasswordLength: 8,
     },
-    plugins: [organization({ creatorRole: "owner" })],
+    plugins: [
+      organization({
+        creatorRole: "owner",
+        allowUserToCreateOrganization: false,
+        invitationExpiresIn: 48 * 60 * 60,
+      }),
+    ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         // Rate limit por IP en login/registro (FR-062): 10 / 10 min → 429.
@@ -75,9 +86,46 @@ function createAuth() {
             });
           }
         }
+        // El endpoint nativo de Better Auth no conoce el estado de suspensión
+        // de Vocero: se comprueba aquí para impedir aceptar invitaciones de un
+        // negocio suspendido incluso si se llama directamente al endpoint.
+        if (ctx.path === "/organization/accept-invitation") {
+          const body = ctx.body as { invitationId?: unknown } | undefined;
+          if (typeof body?.invitationId !== "string") {
+            throw new APIError("BAD_REQUEST", { message: "Invitación no válida" });
+          }
+          const [invitation] = await getDb()
+            .select({ id: schema.invitation.id })
+            .from(schema.invitation)
+            .innerJoin(
+              schema.organization,
+              eq(
+                schema.organization.id,
+                schema.invitation.organizationId
+              )
+            )
+            .where(
+              and(
+                eq(schema.invitation.id, body.invitationId),
+                eq(schema.invitation.status, "pending"),
+                eq(schema.organization.status, "active")
+              )
+            )
+            .limit(1);
+          if (!invitation) {
+            throw new APIError("BAD_REQUEST", { message: "Invitación no válida" });
+          }
+        }
         // Registro público cerrado tras la primera organización (FR-060).
         if (ctx.path === "/sign-up/email") {
-          if (!isInternalSignup() && !(await isPublicSignupAllowed())) {
+          const body = ctx.body as
+            | { email?: unknown; invitationToken?: unknown }
+            | undefined;
+          const allowed = await isPublicSignupAllowed(
+            typeof body?.invitationToken === "string" ? body.invitationToken : undefined,
+            typeof body?.email === "string" ? body.email : undefined
+          );
+          if (!isInternalSignup() && !allowed) {
             throw new APIError("FORBIDDEN", {
               message:
                 "El registro está cerrado: esta instancia ya tiene su organización",

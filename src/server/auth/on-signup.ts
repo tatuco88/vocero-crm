@@ -1,4 +1,4 @@
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { HORAS_REACTIVACION_NUEVAS } from "@/server/inbox/reactivacion";
@@ -11,6 +11,24 @@ const SEED_STAGES: { name: string; kind: "open" | "won" | "lost" }[] = [
   { name: "Cliente", kind: "won" },
   { name: "Perdido", kind: "lost" },
 ];
+
+export function etapasIniciales(organizationId: string) {
+  return SEED_STAGES.map((stage, position) => ({
+    id: newId("stage"),
+    organizationId,
+    name: stage.name,
+    position,
+    kind: stage.kind,
+  }));
+}
+
+export function perfilInicial(organizationId: string) {
+  return {
+    id: newId("agentProfile"),
+    organizationId,
+    reactivateAfterHours: HORAS_REACTIVACION_NUEVAS,
+  };
+}
 
 /**
  * Primer registro de la instancia: crea la organización, deja al usuario como
@@ -43,26 +61,17 @@ export async function onUserCreated(userId: string, userName: string) {
       userId,
       role: "owner",
     });
-    await tx.insert(schema.pipelineStage).values(
-      SEED_STAGES.map((s, i) => ({
-        id: newId("stage"),
-        organizationId: orgId,
-        name: s.name,
-        position: i,
-        kind: s.kind,
-      }))
-    );
-    await tx.insert(schema.agentProfile).values({
-      id: newId("agentProfile"),
-      organizationId: orgId,
-      // 076: un negocio NUEVO nace con la IA que vuelve sola a las 24 h sin
-      // respuesta del equipo; el de una instalación que actualiza, en «nunca».
-      reactivateAfterHours: HORAS_REACTIVACION_NUEVAS,
-    });
+    // El primer propietario administra la instalación además de su negocio.
+    // Este rol de plataforma no concede membresía en futuros clientes.
+    await tx.insert(schema.instanceAdmin).values({ userId });
+    await tx.insert(schema.pipelineStage).values(etapasIniciales(orgId));
+    // 076: un negocio NUEVO nace con la IA que vuelve sola a las 24 h sin
+    // respuesta del equipo; el de una instalación que actualiza, en «nunca».
+    await tx.insert(schema.agentProfile).values(perfilInicial(orgId));
   });
 }
 
-/** Organización activa de un usuario (su primera membresía). */
+/** Organización inicial de un usuario; Better Auth la guarda en la sesión. */
 export async function resolveActiveOrganizationId(
   userId: string
 ): Promise<string | null> {
@@ -70,16 +79,23 @@ export async function resolveActiveOrganizationId(
 }
 
 export async function resolveMembership(
-  userId: string
+  userId: string,
+  organizationId?: string
 ): Promise<{ organizationId: string; role: string } | null> {
   const db = getDb();
+  const conditions = [eq(schema.member.userId, userId), eq(schema.organization.status, "active")];
+  if (organizationId) conditions.push(eq(schema.member.organizationId, organizationId));
   const rows = await db
     .select({
       organizationId: schema.member.organizationId,
       role: schema.member.role,
     })
     .from(schema.member)
-    .where(eq(schema.member.userId, userId))
+    .innerJoin(
+      schema.organization,
+      eq(schema.organization.id, schema.member.organizationId)
+    )
+    .where(and(...conditions))
     .limit(1);
   return rows[0] ?? null;
 }
