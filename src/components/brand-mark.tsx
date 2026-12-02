@@ -1,4 +1,5 @@
 import type { Branding } from "@/lib/branding";
+import Image from "next/image";
 import {
   BRAND_CYAN,
   BRAND_CYAN_ON_TILE,
@@ -84,6 +85,72 @@ export function BrandTile({
         <span className="font-bold leading-none">{faviconInitial(branding.name)}</span>
       )}
     </span>
+  );
+}
+
+/** Marca del producto U-Topic, independiente de la marca de cada organización. */
+export function UtopicProductLogo({
+  variant = "wordmark",
+  mode = "light",
+  className,
+}: {
+  variant?: "wordmark" | "compact" | "mark";
+  mode?: "light" | "dark";
+  className?: string;
+}) {
+  if (variant === "mark") {
+    return (
+      <span
+        className={cn(
+          "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-[#e5e1d6] bg-[#fffdf6] p-[5px] shadow-sm",
+          className
+        )}
+      >
+        <Image
+          src="/branding/utopic-isotipo.svg"
+          alt=""
+          width={48}
+          height={48}
+          priority
+          className="h-full w-full object-contain"
+        />
+      </span>
+    );
+  }
+
+  if (variant === "compact") {
+    return (
+      <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[#e5e1d6] bg-[#fffdf6] p-1">
+          <Image
+            src="/branding/utopic-isotipo.svg"
+            alt=""
+            width={32}
+            height={32}
+            priority
+            className="h-full w-full object-contain"
+          />
+        </span>
+        <span className="truncate font-[var(--font-archivo)] text-[17px] font-extrabold leading-none tracking-[-0.045em]">
+          U-Topic
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <Image
+      src={
+        mode === "dark"
+          ? "/branding/utopic-isologo-negative.svg"
+          : "/branding/utopic-isologo-positive.svg"
+      }
+      alt="U-Topic Marketing"
+      width={196}
+      height={99}
+      priority
+      className={cn("h-auto w-[144px] object-contain", className)}
+    />
   );
 }
 

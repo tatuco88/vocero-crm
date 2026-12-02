@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import type { Branding } from "@/lib/branding";
 import type { Apariencia } from "@/lib/temas";
+import { modoDe } from "@/lib/temas";
 import type { ResolvedCommit } from "@/lib/version";
 import { AppNav } from "@/components/app-nav";
-import { BrandLogo } from "@/components/brand-mark";
+import { UtopicProductLogo } from "@/components/brand-mark";
 import { cn } from "@/lib/utils";
 import { BandaSinConexion } from "@/components/banda-sin-conexion";
 import { AtajosGlobales } from "@/components/atajos-globales";
@@ -19,7 +21,7 @@ import type { AvisoEsperandoDto } from "@/lib/esperando";
  *
  * - Escritorio (lg+): el panel lateral es una columna fija, como siempre.
  * - Móvil/tableta: el lateral sale de la izquierda como cajón sobre un velo,
- *   y arriba queda una barra azul marino con el hamburguesa y la marca. El
+ *   y arriba queda una barra compacta con el menú y la marca de U-Topic. El
  *   cajón se cierra solo al navegar (el `pathname` cambia) y con Escape.
  *
  * La altura usa `100dvh` (no `100vh`) porque en el navegador móvil la barra de
@@ -67,6 +69,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const modoMarca = modoDe(apariencia);
   const esBandeja = pathname === "/inbox" || pathname.startsWith("/inbox/");
   const [navOpen, setNavOpen] = useState(false);
 
@@ -121,7 +124,14 @@ export function AppShell({
           >
             <Menu className="h-5 w-5" strokeWidth={1.8} />
           </button>
-          <BrandLogo branding={branding} className="min-w-0" />
+          <Link
+            href="/inbox"
+            aria-label="U-Topic Marketing — inicio"
+            title="U-Topic Marketing"
+            className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <UtopicProductLogo variant="compact" mode={modoMarca} />
+          </Link>
         </header>
 
         {aviso}

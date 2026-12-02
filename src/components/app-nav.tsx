@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Bell, BellOff, Building2, LogOut, X } from "lucide-react";
-import { BrandTile } from "@/components/brand-mark";
+import { UtopicProductLogo } from "@/components/brand-mark";
 import { BotonInstalar } from "@/components/pwa";
 import { BotonActivarAvisos } from "@/components/activar-avisos";
 import { limpiarBorradores } from "@/lib/borradores";
@@ -18,6 +18,7 @@ import {
 } from "@/lib/lista-compartida";
 import type { Branding } from "@/lib/branding";
 import type { Apariencia } from "@/lib/temas";
+import { modoDe } from "@/lib/temas";
 import { cn, initials } from "@/lib/utils";
 import { appNavGroups, isNavActive, SETTINGS_ITEM, type NavItem } from "@/lib/nav";
 import { signOut } from "@/lib/auth/client";
@@ -41,7 +42,6 @@ import {
   urlDeConversacion,
 } from "@/lib/avisos-sistema";
 import { appIconHref } from "@/lib/pwa";
-import { BrandLogo } from "@/components/brand-mark";
 import {
   BUILD_COMMIT,
   UNVERIFIED_COMMIT_NOTE,
@@ -107,6 +107,7 @@ export function AppNav({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const modoMarca = modoDe(apariencia);
   const [unread, setUnread] = useState(0);
   // 045 — Chats con algo sin leer: es lo que WhatsApp cuenta en la pestaña.
   const [chats, setChats] = useState(0);
@@ -281,7 +282,6 @@ export function AppNav({
   return (
     <>
     <Riel
-      branding={branding}
       groups={groups}
       pathname={pathname}
       unread={unread}
@@ -302,8 +302,8 @@ export function AppNav({
       // lo que lo saca del orden de tabulación en móvil.
       className={cn(
         // `text-foreground` explícito: sin él, el texto sin color propio (el
-        // nombre del usuario, el nombre white-label en BrandLogo) hereda el
-        // color YA CALCULADO en <body> con el tema de la página, no el de
+        // nombre del usuario y las etiquetas de cuenta) hereda el color YA
+        // CALCULADO en <body> con el tema de la página, no el de
         // `.nav-dark` — y un texto oscuro sobre este fondo oscuro se pierde.
         // 061 — Solo el teléfono: en escritorio el menú es el riel de iconos
         // (abajo). Ya no lleva la barra azul marino: los neutros del tema.
@@ -311,7 +311,7 @@ export function AppNav({
         open ? "visible translate-x-0 shadow-pop" : "invisible -translate-x-full"
       )}
     >
-      {/* Marca: el logo de Vocero o, white-label, la inicial y el nombre */}
+      {/* Marca del producto separada del nombre de la organización activa. */}
       <div className="mb-5 flex items-start gap-1.5 px-2 pt-0.5">
         {/* En móvil el cajón necesita su propio cierre: el velo no siempre es
             alcanzable con el pulgar. */}
@@ -323,7 +323,17 @@ export function AppNav({
           <X className="h-[18px] w-[18px]" strokeWidth={1.8} />
         </button>
         <div className="min-w-0">
-          <BrandLogo branding={branding} />
+          <Link
+            href="/inbox"
+            aria-label="U-Topic Marketing — inicio"
+            title="U-Topic Marketing"
+            className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <UtopicProductLogo
+              mode={modoMarca}
+              className="w-[132px] sm:w-[144px]"
+            />
+          </Link>
           <span className="kicker mt-2 block">{kicker}</span>
         </div>
       </div>
@@ -417,7 +427,6 @@ export function AppNav({
  * campana, Ajustes y la cuenta. La activa va rellena con la tinta del tema.
  */
 function Riel({
-  branding,
   groups,
   pathname,
   unread,
@@ -430,7 +439,6 @@ function Riel({
   onSalir,
   isInstanceAdmin,
 }: {
-  branding: Branding;
   groups: ReturnType<typeof appNavGroups>;
   pathname: string;
   unread: number;
@@ -493,8 +501,13 @@ function Riel({
       aria-label="Secciones"
       className="tarjeta hidden w-[76px] shrink-0 flex-col items-center py-4 lg:flex"
     >
-      <Link href="/inbox" aria-label={branding.name} title={branding.name} className="rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <BrandTile branding={branding} className="h-11 w-11 rounded-[14px] text-[18px]" />
+      <Link
+        href="/inbox"
+        aria-label="U-Topic Marketing — inicio"
+        title="U-Topic Marketing"
+        className="rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <UtopicProductLogo variant="mark" />
       </Link>
       <div className="mt-7 flex min-h-0 flex-1 flex-col items-center gap-2.5 overflow-y-auto">
         {groups.map((g, i) => (

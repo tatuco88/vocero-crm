@@ -1,39 +1,17 @@
-import Image from "next/image";
 import { isVoceroName } from "@/lib/brand";
 import { DEFAULT_BRANDING } from "@/lib/branding";
 import { getBranding } from "@/server/branding";
-import { BrandLogo } from "@/components/brand-mark";
+import { UtopicProductLogo } from "@/components/brand-mark";
 
 function AuthLogo({
-  branding,
-  vocero,
   invertido = false,
 }: {
-  branding: Awaited<ReturnType<typeof getBranding>>;
-  vocero: boolean;
   invertido?: boolean;
 }) {
-  if (vocero && !branding.favicon) {
-    return (
-      <Image
-        src={
-          invertido
-            ? "/branding/utopic-isologo-negative.svg"
-            : "/branding/utopic-isologo-positive.svg"
-        }
-        alt="U-Topic Marketing"
-        width={196}
-        height={99}
-        priority
-        className="h-auto w-[164px] object-contain sm:w-[180px]"
-      />
-    );
-  }
   return (
-    <BrandLogo
-      branding={branding}
-      size="lg"
-      className={invertido ? "text-[#fffdf6]" : undefined}
+    <UtopicProductLogo
+      mode={invertido ? "dark" : "light"}
+      className="w-[164px] sm:w-[180px]"
     />
   );
 }
@@ -54,7 +32,7 @@ export default async function AuthLayout({
           <div className="auth-orbit-dot" aria-hidden="true" />
 
           <div className="relative z-10">
-            <AuthLogo branding={branding} vocero={vocero} invertido />
+            <AuthLogo invertido />
           </div>
 
           <div className="relative z-10 max-w-xl pb-16 xl:pb-24">
@@ -83,7 +61,7 @@ export default async function AuthLayout({
         <section className="flex min-h-dvh items-center justify-center px-5 py-10 sm:px-8 lg:px-14 xl:px-20">
           <div className="w-full max-w-[420px]">
             <div className="mb-12 lg:hidden">
-              <AuthLogo branding={branding} vocero={vocero} />
+              <AuthLogo />
             </div>
             {children}
             <p className="mt-10 text-center text-xs leading-5 text-text-3">
