@@ -10,8 +10,8 @@ import {
   resolveNavAccentSet,
 } from "@/lib/branding";
 
-const DARK_BG = "#1a2320";
-const NAV_BG = "#0b1327";
+const DARK_BG = "#1a282d";
+const NAV_BG = "#0d181c";
 
 /** Contraste WCAG entre dos hex, para afirmar sobre legibilidad y no sobre
  *  valores concretos: lo que importa es que se LEA, no que dé cierto color. */
@@ -63,19 +63,19 @@ describe("white-label: acento", () => {
     expect(lum).toBeLessThan(0xd0);
   });
 
-  it("hex inválido cae al default (el azul Vocero)", () => {
-    expect(resolveAccentSet("rojo")).toEqual(ACCENT_PRESETS["#0d5bff"]!.set);
+  it("hex inválido cae al preset de marca por defecto", () => {
+    expect(resolveAccentSet("rojo")).toEqual(ACCENT_PRESETS[DEFAULT_BRANDING.accent]!.set);
   });
 
-  it("el azul Vocero es el default y trae los valores exactos de la landing", () => {
-    expect(DEFAULT_BRANDING.accent).toBe("#0d5bff");
+  it("el turquesa U-Topic es el default y trae los valores de marca", () => {
+    expect(DEFAULT_BRANDING.accent).toBe("#00afb9");
     expect(resolveAccentSet(DEFAULT_BRANDING.accent)).toEqual({
-      accent: "#0d5bff",
-      hover: "#0a4de6",
-      soft: "#d3e2ff",
-      tint: "#ebf1ff",
-      text: "#0038d8",
-      fg: "#ffffff",
+      accent: "#00afb9",
+      hover: "#008d96",
+      soft: "#cceff0",
+      tint: "#e9f8f8",
+      text: "#006d73",
+      fg: "#0d181c",
     });
   });
 });
@@ -95,8 +95,8 @@ describe("white-label: acento en tema oscuro", () => {
     }
   });
 
-  it("el azul Vocero conserva la tinta blanca en oscuro", () => {
-    expect(resolveAccentSet(DEFAULT_BRANDING.accent, "dark").fg).toBe("#ffffff");
+  it("el turquesa de marca conserva una tinta legible en oscuro", () => {
+    expect(resolveAccentSet(DEFAULT_BRANDING.accent, "dark").fg).toBe("#0d181c");
   });
 
   it("los presets NO se aplican tal cual: están calculados para fondo blanco", () => {
@@ -109,7 +109,7 @@ describe("white-label: acento en tema oscuro", () => {
 
   it("hex inválido en oscuro también cae al acento por defecto", () => {
     expect(resolveAccentSet("rojo", "dark")).toEqual(
-      resolveAccentSet("#0d5bff", "dark")
+      resolveAccentSet(DEFAULT_BRANDING.accent, "dark")
     );
   });
 
@@ -146,16 +146,14 @@ describe("white-label: barra lateral bicolor (.nav-dark)", () => {
     expect(nav).not.toContain(resolveAccentSet("#3f5972", "light").accent);
   });
 
-  it("con el azul Vocero, la barra se ve como siempre", () => {
-    // La receta de la barra es la de antes: el ítem activo del tema claro no
-    // cambia aunque el tema oscuro de la página sí.
+  it("el acento por defecto mantiene contraste en la barra", () => {
     expect(resolveNavAccentSet(DEFAULT_BRANDING.accent)).toEqual({
-      accent: "#256bff",
-      hover: "#4883ff",
-      soft: "#122c63",
-      tint: "#0e1e41",
-      text: "#6295ff",
-      fg: "#ffffff",
+      accent: "#00afb9",
+      hover: "#29bcc4",
+      soft: "#094248",
+      tint: "#0b2a2f",
+      text: "#47c5cd",
+      fg: "#0d181c",
     });
   });
 
@@ -216,7 +214,7 @@ describe("white-label: normalización", () => {
   });
 
   it("acento inválido → default", () => {
-    expect(normalizeBranding({ accent: "azul" }).accent).toBe("#0d5bff");
+    expect(normalizeBranding({ accent: "azul" }).accent).toBe(DEFAULT_BRANDING.accent);
     expect(normalizeBranding({ accent: "#3F6B66" }).accent).toBe("#3f6b66");
   });
 });

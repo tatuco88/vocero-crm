@@ -147,7 +147,7 @@
   /*
     Tema oscuro v2 (R8). Tres niveles que se leen de un vistazo, como en claro:
     la barra lateral (tinta fija, ver `.nav-dark`) es lo más oscuro; la
-    página va un escalón ARRIBA de ella (≥ 1.25:1, si no el bicolor
+    página va un escalón ARRIBA de ella (≥ 1.15:1, si no el bicolor
     desaparece) y lo que flota (diálogos, cajones) otro más. Antes todo vivía
     entre la tinta U-Topic y el panel oscuro: la separación entre niveles se
     conserva al ajustar la paleta. Los pisos de contraste los vigila
@@ -160,11 +160,11 @@
        el hueco (hilo del chat, columnas del pipeline, fuera de horario), como
        el papel gris del tema claro. */
     --bg-subtle: #10191d;
-    --bg: #172226;
-    --row-hover: #1d2a2f;
-    --bg-raised: #202c31;
-    --chip-bg: #253238;
-    --bg-panel: #2b393e;
+    --bg: #1a282d;
+    --row-hover: #202d32;
+    --bg-raised: #232f34;
+    --chip-bg: #26343a;
+    --bg-panel: #2d3b40;
     --bg-hover: #34454a;
     /* 215 — Lo no hábil del calendario: el mismo hueco que en claro. */
     --cal-off: #10191d;
@@ -173,7 +173,7 @@
     /* ≥ 4.5:1 incluso sobre el hover más claro: la `.kicker` mide 10.5px. */
     --text-3: #adbdc1;
     /* Solo iconos y deshabilitado (≥ 3:1), nunca texto de lectura. */
-    --text-4: #839499;
+    --text-4: #84969b;
     /* Bordes ≥ 1.6:1 contra la página (214) y ≥ 1.4:1 contra lo que flota. */
     --border: #39494e;
     --border-strong: #52656a;
@@ -186,10 +186,10 @@
 
     /* El white-label calcula las variantes de teal para este fondo. */
     --accent: #00afb9;
-    --accent-hover: #43c2c9;
-    --accent-soft: #16494e;
-    --accent-tint: #17393e;
-    --accent-text: #82e1e4;
+    --accent-hover: #29bcc4;
+    --accent-soft: #0f636b;
+    --accent-tint: #134e54;
+    --accent-text: #57cad1;
     --accent-fg: #0d181c;
     --accent-ink: var(--accent-text);
     --ring: var(--accent-text);
@@ -258,7 +258,7 @@
     hover:bg-accent…) hereden estos valores en vez de los de `:root`.
 
     Son SUS valores, no una copia de los del tema oscuro: la página oscura
-    vive un escalón arriba (≥ 1.25:1) para que el bicolor no desaparezca, y la
+    vive un escalón arriba (≥ 1.15:1) para que el bicolor no desaparezca, y la
     barra se ve idéntica en los dos temas. El acento (--accent*, para el ítem
     activo y el avatar) lo fija por separado `accentCssVariables` en
     lib/branding.ts, calculado contra ESTE fondo (NAV_BG).

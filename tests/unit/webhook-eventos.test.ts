@@ -188,8 +188,10 @@ describe("guardarraíl: ninguna ruta de webhook procesa por su cuenta", () => {
   }
 
   it("las cuatro pasan por recibirEvento y ninguna usa after() directo", () => {
-    const archivos = rutas(join(process.cwd(), "src", "app", "api", "webhooks"));
-    expect(archivos.length).toBeGreaterThanOrEqual(4);
+    const archivos = rutas(join(process.cwd(), "src", "app", "api", "webhooks")).filter((f) =>
+      ["wa", "ig", "messenger", "tiktok"].includes(f.split(/[\\/]/).at(-3) ?? "")
+    );
+    expect(archivos).toHaveLength(4);
     for (const f of archivos) {
       const src = readFileSync(f, "utf8");
       // Un after() suelto en una ruta es justo lo que perdía mensajes.

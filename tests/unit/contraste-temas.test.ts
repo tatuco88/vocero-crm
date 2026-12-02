@@ -233,21 +233,21 @@ describe("tema claro: no cambia", () => {
     expect(claro["--ring"]).toBe("var(--accent)");
   });
 
-  it("la barra (.nav-dark) conserva sus valores: se ve igual en los dos temas", () => {
-    // Son los que tenía cuando copiaba al tema oscuro de antes; si la barra
-    // cambia, cambia también en claro, que es el tema que al dueño le gusta.
+  it("la barra (.nav-dark) conserva sus valores U-Topic en los dos temas", () => {
+    // La barra tiene su bloque propio y no depende del tema de la página.
     expect(nav).toMatchObject({
-      "--bg": "#0b1327",
-      "--bg-subtle": "#070e20",
-      "--bg-panel": "#131f3d",
-      "--bg-hover": "#182750",
-      "--text": "#e8eefc",
-      "--text-2": "#a9b8dc",
-      "--text-3": "#7688b0",
-      "--border": "#263866",
-      "--border-strong": "#34498a",
+      "--bg": "#0d181c",
+      "--bg-subtle": "#101f23",
+      "--bg-panel": "#17272c",
+      "--bg-hover": "#1d3035",
+      "--text": "#edf3f5",
+      "--text-2": "#bdcbd0",
+      "--text-3": "#a2b2b7",
+      "--border": "#25383d",
+      "--border-strong": "#344b51",
       "--ring": "var(--accent)",
     });
+    expect(contraste(hex(oscuro, "--bg"), hex(nav, "--bg"))).toBeGreaterThanOrEqual(1.15);
     expect(css).toMatch(/\.nav-dark \{\s*color-scheme: dark;/);
   });
 

@@ -10,6 +10,10 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts"],
     environment: "node",
+    // Las pruebas de rutas importan módulos Next pesados; limitar los workers
+    // evita timeouts en equipos donde Vitest detecta más CPU de la disponible.
+    minWorkers: 1,
+    maxWorkers: 2,
   },
   resolve: {
     alias: {

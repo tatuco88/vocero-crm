@@ -2,7 +2,7 @@ import { DEFAULT_CURRENCY, isCurrency, type Currency } from "@/lib/money";
 
 /**
  * White-label: nombre del CRM, acento y moneda por organización.
- * Presets sobrios del sistema Atlas; para un color personalizado se derivan
+ * Presets de marca; para un color personalizado se derivan
  * hover/soft/tint/text y la tinta encima (blanca o casi negra) pasa AA.
  */
 
@@ -134,7 +134,7 @@ function contrast(a: Rgb, b: Rgb): number {
 }
 
 /** Fondo de referencia del tema oscuro (debe seguir a `--bg` de globals.css). */
-const DARK_BG: Rgb = { r: 0x17, g: 0x22, b: 0x26 };
+const DARK_BG: Rgb = { r: 0x1a, g: 0x28, b: 0x2d };
 
 /**
  * Fondo de referencia de la barra lateral (debe seguir a `--bg` de `.nav-dark`).
