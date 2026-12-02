@@ -2,7 +2,7 @@
 
 **Feature Branch**: `codex/081-organizaciones-y-sesion`
 **Created**: 2026-12-02
-**Status**: Implementación local en curso; faltan gates y pruebas de aceptación
+**Status**: Fase 1 implementada y verificada en `main`; la siguiente es la auditoría de aislamiento multi-tenant
 **Input**: Constitución 1.5.0, ADR-003 y roadmap multi-cliente ratificados el 2026-12-02.
 
 ## Objetivo

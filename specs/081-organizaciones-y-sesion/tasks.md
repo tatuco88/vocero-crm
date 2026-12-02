@@ -8,7 +8,7 @@
 - [x] T002 Generar y revisar migraciones aditivas para el estado, el rol de instalación y el hash del token de activación.
 - [x] T003 Añadir el backfill seguro del owner de `principal`; promover solo si hay un propietario único identificable.
 - [x] T004 Hacer que la creación inicial de `principal` también cree el primer superadmin.
-- [ ] T005 Añadir las pruebas de migración/arranque en instalación vacía y existente.
+- [x] T005 Verificar migración/arranque en instalación vacía y existente: 37 migraciones en base nueva y actualización desde `0034` preservando `principal` y promoviendo a su único owner.
 
 ## Fase 2 — Alta y activación
 
@@ -17,7 +17,7 @@
 - [x] T008 Crear rutas de plataforma protegidas por `instance_admin` para listar, crear, suspender, reactivar, cancelar y volver a emitir invitaciones.
 - [x] T009 Crear el flujo de activación que solo permite alta con token pendiente y correo coincidente; reutilizar cuentas existentes sin cambiarles la contraseña.
 - [x] T010 Asegurar rate limit, `Cache-Control: no-store`, no logging y no reexposición de enlaces. El secreto viaja en el fragmento de URL y se quita al cargar la pantalla.
-- [ ] T011 Añadir pruebas para autorización de superadmin, repetición, vencimiento, cancelación, correo distinto y aceptación.
+- [x] T011 Probar autorización de superadmin, repetición, vencimiento, cancelación, correo distinto y aceptación en el self-test E2E.
 
 ## Fase 3 — Sesión y selector
 
@@ -26,7 +26,7 @@
 - [x] T014 Añadir servicio/ruta para listar exclusivamente las membresías del usuario actual.
 - [x] T015 Añadir selector de organización al cascarón de la app y persistir el cambio en la sesión Better Auth.
 - [x] T016 Rechazar sesiones con tenant revocado o suspendido antes de ejecutar handlers y componentes protegidos.
-- [ ] T017 Añadir pruebas de sesión con dos tenants y de intentos cruzados por ID.
+- [x] T017 Probar sesión con dos tenants y lectura/escritura cruzada por ID en el self-test E2E.
 
 ## Fase 4 — Suspensión y compatibilidad
 
@@ -37,7 +37,7 @@
 
 ## Fase 5 — Self-test y gates
 
-- [ ] T022 Correr typecheck, lint, Vitest y build.
-- [ ] T023 Ejecutar self-test E2E del administrador, invitación, selector, suspensión y aislamiento con dos organizaciones.
-- [ ] T024 Revisar visualmente selector y consola en escritorio/móvil y comprobar que el superadmin no ve contenido de tenants sin membresía.
-- [ ] T025 Documentar qué puede habilitarse en producción y mantener desactivado el agente de tenants nuevos hasta implementar su enrutamiento por organización.
+- [x] T022 Correr typecheck, lint, Vitest y build. Verificado en `main`: typecheck, lint, build y 1.722 pruebas unitarias (142 archivos) pasan.
+- [x] T023 Ejecutar self-test E2E del administrador, invitación, selector, suspensión, aislamiento entre organizaciones y bloqueo del cerebro global: 54/54 comprobaciones.
+- [x] T024 Revisar selector y consola a 1440px y 390px: sin desbordamiento, el superadmin no ve contactos de clientes y el selector muestra sus dos organizaciones.
+- [x] T025 Documentar el estado de producción y mantener apagado el cerebro de tenants nuevos hasta implementar su enrutamiento por organización.

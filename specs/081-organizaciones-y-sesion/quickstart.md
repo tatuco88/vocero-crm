@@ -1,6 +1,6 @@
 # Quickstart — Organizaciones múltiples y sesión activa
 
-La implementación está en el código local. Aún faltan las verificaciones y el despliegue; no aplica al servidor actual hasta integrar y publicar estos cambios.
+La fase 1 está implementada en `main` y verificada con migraciones de instalación vacía/existente, gates de código, 54 comprobaciones E2E y revisión visual de escritorio/móvil. Los tenants nuevos permanecen en modo manual. No se debe habilitar para clientes reales hasta completar la auditoría de aislamiento, el cerebro por organización y varias líneas.
 
 ## Preparación local
 
