@@ -102,18 +102,33 @@ function normalizeName(value: string): string {
 
 export function TemplatesClient() {
   const [templates, setTemplates] = useState<TemplateDto[] | null>(null);
+  const [accounts, setAccounts] = useState<{ id: string; label: string }[] | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const refetch = useCallback(async () => {
-    const res = await fetch("/api/templates").catch(() => null);
-    if (!res?.ok) {
+    const [res, lineRes] = await Promise.all([
+      fetch("/api/templates").catch(() => null),
+      fetch("/api/settings/whatsapp").catch(() => null),
+    ]);
+    if (!res?.ok || !lineRes?.ok) {
       setTemplates((current) => current ?? []);
+      setAccounts((current) => current ?? []);
       return;
     }
     const data = (await res.json()) as { templates: TemplateDto[] };
     setTemplates(data.templates);
+    const lineData = (await lineRes.json()) as { connections?: { wabaId: string; messagingAccountId: string | null; displayPhoneNumber: string | null; phoneNumberId: string }[] };
+    const byAccount = new Map<string, string>();
+    for (const line of lineData.connections ?? []) {
+      const id = line.messagingAccountId || line.wabaId;
+      if (!byAccount.has(id)) byAccount.set(id, line.displayPhoneNumber ?? line.phoneNumberId);
+    }
+    const nextAccounts = [...byAccount].map(([id, label]) => ({ id, label }));
+    setAccounts(nextAccounts);
+    setSelectedAccountId((current) => nextAccounts.some((a) => a.id === current) ? current : nextAccounts[0]?.id ?? "");
   }, []);
 
   /**
@@ -128,7 +143,8 @@ export function TemplatesClient() {
         setSyncing(true);
         setSyncMsg(null);
       }
-      const res = await fetch("/api/templates/sync", { method: "POST" }).catch(
+      if (!selectedAccountId) return;
+      const res = await fetch("/api/templates/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accountId: selectedAccountId }) }).catch(
         () => null
       );
       if (!silent) setSyncing(false);
@@ -150,18 +166,34 @@ export function TemplatesClient() {
         setSyncMsg(data?.error?.message ?? "No se pudo sincronizar");
       }
     },
-    [refetch]
+    [refetch, selectedAccountId]
   );
 
   useEffect(() => {
-    void refetch().then(() => sync({ silent: true }));
-  }, [refetch, sync]);
+    void refetch();
+  }, [refetch]);
+  useEffect(() => {
+    if (selectedAccountId) void sync({ silent: true });
+  }, [selectedAccountId, sync]);
 
-  const empty = templates !== null && templates.length === 0;
+  const visibleTemplates = templates?.filter((t) => t.accountId === selectedAccountId) ?? null;
+  const empty = visibleTemplates !== null && visibleTemplates.length === 0;
 
   return (
     <div className="max-w-3xl space-y-6">
       <HowItWorks defaultOpen={empty} />
+
+      {accounts && accounts.length === 0 && (
+        <p className="rounded-md border bg-subtle p-3 text-sm">Conecta primero una línea de WhatsApp en <Link className="underline" href="/settings/whatsapp">Configuración → WhatsApp</Link>.</p>
+      )}
+      {accounts && accounts.length > 1 && (
+        <div className="space-y-1.5">
+          <Label htmlFor="template-account">Cuenta de WhatsApp</Label>
+          <select id="template-account" value={selectedAccountId} onChange={(e) => setSelectedAccountId(e.target.value)} className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.label} · {a.id}</option>)}
+          </select>
+        </div>
+      )}
 
       <section className="space-y-3" aria-labelledby="tpl-list-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -172,7 +204,7 @@ export function TemplatesClient() {
             <Button
               variant="outline"
               size="sm"
-              disabled={syncing}
+              disabled={syncing || !selectedAccountId}
               onClick={() => void sync()}
               title="Consulta a Meta el estado de revisión"
             >
@@ -180,7 +212,7 @@ export function TemplatesClient() {
               Actualizar estado
             </Button>
             {!creating && (
-              <Button size="sm" onClick={() => setCreating(true)}>
+              <Button size="sm" disabled={!selectedAccountId} onClick={() => setCreating(true)}>
                 <Plus className="h-4 w-4" />
                 Nueva plantilla
               </Button>
@@ -189,8 +221,9 @@ export function TemplatesClient() {
         </div>
         {syncMsg && <p className="text-xs text-muted-foreground">{syncMsg}</p>}
 
-        {creating && (
+        {creating && selectedAccountId && (
           <CreateForm
+            accountId={selectedAccountId}
             onCancel={() => setCreating(false)}
             onCreated={() => {
               setCreating(false);
@@ -199,7 +232,7 @@ export function TemplatesClient() {
           />
         )}
 
-        {templates === null ? (
+        {templates === null || accounts === null ? (
           <p className="text-sm text-muted-foreground">Cargando plantillas…</p>
         ) : empty ? (
           !creating && (
@@ -209,7 +242,7 @@ export function TemplatesClient() {
               title="Todavía no tienes plantillas"
               description="Crea la primera para poder escribirle a un cliente cuando pasen las 24 horas. Puedes empezar con un ejemplo."
               action={
-                <Button size="sm" onClick={() => setCreating(true)}>
+                <Button size="sm" disabled={!selectedAccountId} onClick={() => setCreating(true)}>
                   <Plus className="h-4 w-4" />
                   Crear mi primera plantilla
                 </Button>
@@ -218,7 +251,7 @@ export function TemplatesClient() {
           )
         ) : (
           <ul className="space-y-2">
-            {templates.map((t) => (
+            {visibleTemplates!.map((t) => (
               <li key={t.id} className="rounded-lg border bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -226,6 +259,7 @@ export function TemplatesClient() {
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {templateLanguageName(t.language)} ·{" "}
                       {CATEGORY[t.category as Category]?.label ?? t.category}
+                      {accounts.length > 1 && ` · Cuenta ${accounts.find((a) => a.id === t.accountId)?.label ?? t.accountId}`}
                     </p>
                   </div>
                   <Badge variant={STATUS_BADGE[t.status].variant}>
@@ -341,9 +375,11 @@ function HowItWorks({ defaultOpen }: { defaultOpen: boolean }) {
 }
 
 function CreateForm({
+  accountId,
   onCreated,
   onCancel,
 }: {
+  accountId: string;
   onCreated: () => void;
   onCancel: () => void;
 }) {
@@ -393,6 +429,7 @@ function CreateForm({
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        accountId,
         name,
         language,
         category,

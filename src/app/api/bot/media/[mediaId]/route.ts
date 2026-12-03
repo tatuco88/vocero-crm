@@ -3,7 +3,7 @@ import { apiError } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { withBotAuth } from "@/server/bot/auth";
-import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { getCredentialsByMediaId } from "@/server/whatsapp/credentials";
 import {
   downloadGraphMedia,
   ensureAssetAvailable,
@@ -42,7 +42,7 @@ const getMedia = async (
 
   if (ID_INTERNO.test(mediaId)) return adjuntoGuardado(organizationId, mediaId);
 
-  const creds = await getCredentialsByOrg(organizationId);
+  const creds = await getCredentialsByMediaId(organizationId, mediaId);
   if (!creds) {
     return apiError(409, "no_connection", "WhatsApp no está conectado");
   }

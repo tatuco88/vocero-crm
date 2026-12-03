@@ -1,9 +1,10 @@
+import { z } from "zod";
 import { apiError, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
 import { getEnv } from "@/lib/env";
 import { isChannelEnabled } from "@/server/channels/enabled";
 import { registerWebhookForNumber } from "@/server/whatsapp/connect";
-import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { listCredentialsByOrg } from "@/server/whatsapp/credentials";
 import { webhookUrl, webhookVerifyToken } from "@/server/whatsapp/webhook-url";
 
 export const dynamic = "force-dynamic";
@@ -46,17 +47,26 @@ export const GET = withAuth(async () => {
  * recibir: solo quien administra.
  */
 export const POST = withAuth(async (session, req: Request) => {
-  let recuperar = false;
+  let raw: unknown = {};
   try {
-    const cuerpo = (await req.json()) as { recuperar?: unknown } | null;
-    recuperar = cuerpo?.recuperar === true;
+    raw = await req.json();
   } catch {
     // Sin cuerpo: el registro de siempre.
   }
+  const parsed = z.object({ recuperar: z.boolean().optional(), phoneNumberId: z.string().trim().min(1).optional() }).strict().safeParse(raw);
+  if (!parsed.success) return apiError(422, "invalid", "Datos de recuperación del webhook inválidos");
+  const recuperar = parsed.data.recuperar === true;
+  const phoneNumberId = parsed.data.phoneNumberId ?? null;
   if (recuperar && !canConfigure(session.role)) {
     return apiError(403, "forbidden", "Solo quien administra puede recuperar el webhook");
   }
-  const creds = await getCredentialsByOrg(session.organizationId);
+  const connections = await listCredentialsByOrg(session.organizationId);
+  if (!phoneNumberId && connections.length > 1) {
+    return apiError(409, "connection_required", "Indica qué número quieres registrar");
+  }
+  const creds = phoneNumberId
+    ? connections.find((c) => c.phoneNumberId === phoneNumberId) ?? null
+    : connections[0] ?? null;
   if (!creds) {
     return apiError(
       409,

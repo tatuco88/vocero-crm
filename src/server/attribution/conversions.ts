@@ -3,7 +3,7 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { sendBusinessMessagingEvent } from "@/lib/meta/capi";
-import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { getCredentialsForConversation } from "@/server/whatsapp/credentials";
 import { atribucionEnabled } from "@/server/attribution/flag";
 import { getCapiSettings } from "@/server/attribution/settings";
 import { getAttributionForConversation } from "@/server/attribution/store";
@@ -75,7 +75,14 @@ export async function emitConversion(
       conversationId
     );
     const settings = await getCapiSettings(organizationId);
-    const credentials = await getCredentialsByOrg(organizationId);
+    const [conversation] = await db
+      .select({ phoneNumberId: schema.conversation.phoneNumberId, channel: schema.conversation.channel })
+      .from(schema.conversation)
+      .where(scoped(schema.conversation.organizationId, organizationId, eq(schema.conversation.id, conversationId)))
+      .limit(1);
+    const credentials = conversation?.channel === "whatsapp"
+      ? await getCredentialsForConversation(organizationId, conversation.phoneNumberId)
+      : null;
 
     if (!attribution?.ctwaClid || !settings || !credentials) {
       await db

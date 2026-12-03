@@ -5,7 +5,7 @@ import { scoped } from "@/lib/db/tenant";
 import { enabledChannels } from "@/server/channels/enabled";
 import { getInstagramCredentialsByOrg } from "@/server/instagram/credentials";
 import { getMessengerCredentialsByOrg } from "@/server/messenger/credentials";
-import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { listCredentialsByOrg } from "@/server/whatsapp/credentials";
 import { webhookVerifyToken } from "@/server/whatsapp/webhook-url";
 import {
   zernioConnectionsOfOrg,
@@ -111,7 +111,7 @@ export async function channelsStatus(organizationId: string): Promise<ChannelSta
   const encendidos = enabledChannels();
   const [ultimos, wa, ig, fb, zernio] = await Promise.all([
     lastInboundByChannel(organizationId),
-    getCredentialsByOrg(organizationId),
+    listCredentialsByOrg(organizationId),
     encendidos.has("instagram") ? getInstagramCredentialsByOrg(organizationId) : null,
     encendidos.has("messenger") ? getMessengerCredentialsByOrg(organizationId) : null,
     zernioConnectionsOfOrg(organizationId),
@@ -131,10 +131,10 @@ export async function channelsStatus(organizationId: string): Promise<ChannelSta
     if (channel === "whatsapp") {
       filas.push({
         ...base,
-        connected: Boolean(wa),
-        source: wa ? "meta" : null,
-        account: wa?.displayPhoneNumber ?? null,
-        status: wa?.status ?? null,
+        connected: wa.some((linea) => linea.status === "connected"),
+        source: wa.length ? "meta" : null,
+        account: wa.length === 1 ? wa[0]?.displayPhoneNumber ?? null : wa.length ? `${wa.length} números` : null,
+        status: wa.some((linea) => linea.status === "connected") ? "connected" : wa.length ? "reconnect_required" : null,
         health: null,
       });
       continue;

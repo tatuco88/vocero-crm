@@ -43,6 +43,7 @@ export async function despacharAlCerebro(
         handoffAt: schema.conversation.handoffAt,
         isTest: schema.conversation.isTest,
         channel: schema.conversation.channel,
+        phoneNumberId: schema.conversation.phoneNumberId,
       })
       .from(schema.conversation)
       .where(

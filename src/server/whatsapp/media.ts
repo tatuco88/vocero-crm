@@ -5,7 +5,7 @@ import { getEnv } from "@/lib/env";
 import { borrarMedia, guardarMedia, leerMedia, rutaEnDisco } from "@/lib/storage/medios";
 import { graphRequest, MetaApiError } from "@/lib/meta/client";
 import {
-  getCredentialsByOrg,
+  getCredentialsByMediaId,
   type Credentials,
 } from "@/server/whatsapp/credentials";
 import { isForbiddenUploadMime } from "@/server/whatsapp/media-headers";
@@ -240,7 +240,7 @@ export async function ensureAssetAvailable(
 
   let descargar: () => Promise<{ data: Buffer; mimeType: string | null; fileSize: number }>;
   if (asset.waMediaId) {
-    const creds = await getCredentialsByOrg(organizationId);
+    const creds = await getCredentialsByMediaId(organizationId, asset.waMediaId);
     if (!creds) return null;
     const waMediaId = asset.waMediaId;
     descargar = () => downloadGraphMedia(creds.token, waMediaId);

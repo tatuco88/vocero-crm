@@ -8,6 +8,9 @@ export type ConversationDto = {
   id: string;
   /** 014: canal de la conversacion, para el distintivo de la bandeja. */
   channel: Channel;
+  /** 084 — Número de WhatsApp que abrió este hilo; null en los demás canales. */
+  phoneNumberId: string | null;
+  phoneNumber: string | null;
   contact: { id: string; name: string; phone: string | null };
   stageName: string | null;
   aiEnabled: boolean;
@@ -121,6 +124,8 @@ export type QuotedMessageDto = {
 
 export type TemplateDto = {
   id: string;
+  /** Cuenta Meta (Messaging Account o WABA) donde existe esta plantilla. */
+  accountId: string;
   name: string;
   language: string;
   category: string;

@@ -10,7 +10,7 @@ import {
   saveCapiSettings,
   stageBelongsToOrg,
 } from "@/server/attribution/settings";
-import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { listCredentialsByOrg } from "@/server/whatsapp/credentials";
 
 export const dynamic = "force-dynamic";
 
@@ -47,15 +47,15 @@ export const PUT = withAuth(async (session, req: Request) => {
 
   let token = body.data.token;
   if (!token) {
-    const credentials = await getCredentialsByOrg(session.organizationId);
-    if (!credentials) {
+    const credentials = await listCredentialsByOrg(session.organizationId);
+    if (credentials.length !== 1) {
       return apiError(
         409,
         "sin_whatsapp",
-        "No hay conexión de WhatsApp de la cual reusar el token: pega uno explícito"
+        "Para reusar un token, deja una sola línea conectada; con varias, pega el token de WhatsApp que autorizó el dataset"
       );
     }
-    token = credentials.token;
+    token = credentials[0]!.token;
   }
 
   const qualifiedStageId = body.data.qualifiedStageId ?? null;

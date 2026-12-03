@@ -20,7 +20,8 @@ const env = vi.hoisted(() => ({
 const register = vi.hoisted(() => vi.fn());
 const unregister = vi.hoisted(() => vi.fn(async () => {}));
 const save = vi.hoisted(() => vi.fn(async () => {}));
-const disconnect = vi.hoisted(() => vi.fn(async () => {}));
+const disconnect = vi.hoisted(() => vi.fn(async (_id?: string) => {}));
+const lineas = vi.hoisted(() => ({ extra: [] as Record<string, unknown>[] }));
 const descubrir = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
 const unregisterMsg = vi.hoisted(() => vi.fn(async () => {}));
 const creds = vi.hoisted(() => ({
@@ -44,8 +45,13 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 vi.mock("@/server/channels/enabled", () => ({ isChannelEnabled: () => false }));
 vi.mock("@/server/whatsapp/credentials", () => ({
-  desconectarCanal: disconnect,
+  CredentialsConflict: class CredentialsConflict extends Error { code = "account_in_use"; },
+  desconectarCredencial: async (_org: string, id: string) => { await disconnect(id); return creds.current ? { ...creds.current, id } : null; },
+  getCredentialsById: async (_org: string, id: string) => creds.current ? { ...creds.current, id, organizationId: "org_a" } : null,
+  getCredentialsByPhoneNumberIdAndOrg: async (_org: string, phoneId: string) => creds.current?.phoneNumberId === phoneId ? creds.current : null,
   getCredentialsByOrg: async () => creds.current,
+  listCredentialsByOrg: async () => [...(creds.current ? [{ ...creds.current, id: "conn_1", organizationId: "org_a" }] : []), ...lineas.extra],
+  tieneOtraLineaDeLaCuenta: async () => false,
   saveCredentials: save,
   tokenLast4: (t: string) => t.slice(-4),
 }));
@@ -91,6 +97,7 @@ beforeEach(() => {
   descubrir.mockResolvedValue(null);
   unregisterMsg.mockClear();
   creds.current = null;
+  lineas.extra = [];
 });
 
 describe("guardar la conexión registra el webhook", () => {
@@ -161,7 +168,7 @@ describe("desconectar quita el webhook que puso el guardado", () => {
       token: "EAAG-token",
       webhookPath: "/api/webhooks/wa/verify-abc",
     });
-    expect(disconnect).toHaveBeenCalledWith("org_a");
+    expect(disconnect).toHaveBeenCalledWith("conn_1");
   });
 
   it("sin conexión no llama a Meta y responde 200 igual (idempotente)", async () => {
@@ -169,7 +176,7 @@ describe("desconectar quita el webhook que puso el guardado", () => {
     const res = await DELETE();
     expect(res.status).toBe(200);
     expect(unregister).not.toHaveBeenCalled();
-    expect(disconnect).toHaveBeenCalledWith("org_a");
+    expect(disconnect).not.toHaveBeenCalled();
   });
 });
 
@@ -364,7 +371,7 @@ describe("065 — la Cuenta de mensajes al guardar y al desconectar", () => {
       token: "EAAG-token",
       webhookPath: "/api/webhooks/wa/verify-abc",
     });
-    expect(disconnect).toHaveBeenCalledWith("org_a");
+    expect(disconnect).toHaveBeenCalledWith("conn_1");
   });
 
   it("sin cuenta de mensajes, desconectar no la toca", async () => {

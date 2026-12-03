@@ -12,7 +12,9 @@ import { scoped } from "@/lib/db/tenant";
 import { publish } from "@/server/events/bus";
 import {
   cuentaDePlantillas,
+  getCredentialsByAccountId,
   getCredentialsByOrg,
+  getCredentialsForConversation,
   getCredentialsByWabaId,
   markReconnectRequired,
 } from "@/server/whatsapp/credentials";
@@ -57,6 +59,7 @@ type TemplateRow = typeof schema.template.$inferSelect;
 export function serializeTemplate(t: TemplateRow) {
   return {
     id: t.id,
+    accountId: t.accountId,
     name: t.name,
     language: t.language,
     category: t.category,
@@ -70,6 +73,7 @@ export function serializeTemplate(t: TemplateRow) {
 export async function createTemplate(
   organizationId: string,
   input: {
+    accountId?: string;
     name: string;
     language: string;
     category: string;
@@ -81,7 +85,9 @@ export async function createTemplate(
   const variableError = validateBodyVariables(input.body);
   if (variableError) throw new TemplateError("invalid", variableError);
 
-  const creds = await getCredentialsByOrg(organizationId);
+  const creds = input.accountId
+    ? await getCredentialsByAccountId(organizationId, input.accountId)
+    : await getCredentialsByOrg(organizationId);
   if (!creds) {
     throw new TemplateError("not_connected", "Conecta tu número de WhatsApp primero");
   }
@@ -132,7 +138,7 @@ export async function createTemplate(
   } catch (err) {
     if (err instanceof MetaApiError) {
       if (err.isAuthError) {
-        await markReconnectRequired(organizationId);
+        await markReconnectRequired(organizationId, creds.phoneNumberId);
         throw new TemplateError("reconnect_required", "El token expiró: reconecta el número");
       }
       if (err.status === 0 || err.status >= 500) {
@@ -155,6 +161,7 @@ export async function createTemplate(
     .values({
       id: newId("template"),
       organizationId,
+      accountId: cuentaDePlantillas(creds),
       name,
       language: input.language,
       category: input.category,
@@ -165,6 +172,7 @@ export async function createTemplate(
     .onConflictDoUpdate({
       target: [
         schema.template.organizationId,
+        schema.template.accountId,
         schema.template.name,
         schema.template.language,
       ],
@@ -174,6 +182,7 @@ export async function createTemplate(
         status: "pending",
         rejectionReason: null,
         waTemplateId,
+        accountId: cuentaDePlantillas(creds),
         updatedAt: new Date(),
       },
     })
@@ -294,8 +303,10 @@ const TEMPLATE_FIELDS =
  * se pueden enviar desde aquí. Devuelve cuántas filas cambió: actualizadas +
  * importadas.
  */
-export async function syncTemplates(organizationId: string): Promise<number> {
-  const creds = await getCredentialsByOrg(organizationId);
+export async function syncTemplates(organizationId: string, accountId?: string): Promise<number> {
+  const creds = accountId
+    ? await getCredentialsByAccountId(organizationId, accountId)
+    : await getCredentialsByOrg(organizationId);
   if (!creds) {
     throw new TemplateError("not_connected", "Conecta tu número de WhatsApp primero");
   }
@@ -326,7 +337,7 @@ export async function syncTemplates(organizationId: string): Promise<number> {
   } catch (err) {
     if (err instanceof MetaApiError) {
       if (err.isAuthError) {
-        await markReconnectRequired(organizationId);
+        await markReconnectRequired(organizationId, creds.phoneNumberId);
         throw new TemplateError("reconnect_required", "El token expiró: reconecta el número");
       }
       throw new TemplateError("meta_unavailable", "No se pudo consultar Meta");
@@ -338,7 +349,10 @@ export async function syncTemplates(organizationId: string): Promise<number> {
   const local = await db
     .select()
     .from(schema.template)
-    .where(scoped(schema.template.organizationId, organizationId));
+    .where(and(
+      scoped(schema.template.organizationId, organizationId),
+      eq(schema.template.accountId, cuenta)
+    ));
 
   let updated = 0;
   for (const remote of remotes) {
@@ -346,15 +360,17 @@ export async function syncTemplates(organizationId: string): Promise<number> {
     if (!status) continue;
     const match = local.find(
       (t) =>
-        (remote.id && t.waTemplateId === remote.id) ||
-        (t.name === remote.name && t.language === remote.language)
+        t.accountId === cuenta && (
+          (remote.id && t.waTemplateId === remote.id) ||
+          (t.name === remote.name && t.language === remote.language)
+        )
     );
     if (!match) {
       const row = importableTemplate(remote);
       if (!row) continue;
       const nueva = await db
         .insert(schema.template)
-        .values({ id: newId("template"), organizationId, ...row })
+        .values({ id: newId("template"), organizationId, accountId: cuenta, ...row })
         .onConflictDoNothing()
         .returning({ id: schema.template.id });
       if (nueva.length > 0) updated += 1;
@@ -387,6 +403,7 @@ export async function applyTemplateStatusEvent(
   if (!wabaId) return;
   const creds = await getCredentialsByWabaId(wabaId);
   if (!creds) return;
+  const accountId = cuentaDePlantillas(creds);
 
   const status = mapMetaStatus(value.event);
   const name = value.message_template_name;
@@ -404,6 +421,7 @@ export async function applyTemplateStatusEvent(
     .where(
       and(
         eq(schema.template.organizationId, creds.organizationId),
+        eq(schema.template.accountId, accountId),
         eq(schema.template.name, name),
         eq(schema.template.language, language)
       )
@@ -480,8 +498,17 @@ export async function sendTemplate(input: {
     );
   }
 
-  const creds = await getCredentialsByOrg(input.organizationId);
+  if (row.conversation.channel !== "whatsapp") {
+    throw new TemplateError("invalid", "Las plantillas solo se envían por WhatsApp");
+  }
+  const creds = await getCredentialsForConversation(
+    input.organizationId,
+    row.conversation.phoneNumberId
+  );
   if (!creds) throw new TemplateError("not_connected", "Sin número conectado");
+  if (template.accountId !== cuentaDePlantillas(creds)) {
+    throw new TemplateError("invalid", "La plantilla pertenece a otra cuenta de WhatsApp");
+  }
   if (creds.status === "reconnect_required") {
     throw new TemplateError("reconnect_required", "Reconecta el número");
   }

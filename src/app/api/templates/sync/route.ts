@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { apiError, withAuth } from "@/lib/api";
 import {
   syncTemplates,
@@ -12,9 +13,13 @@ export const dynamic = "force-dynamic";
  * el modo agencia: los webhooks de plantillas no siguen el override de
  * callback (limitación de Meta documentada en el README).
  */
-export const POST = withAuth(async (session) => {
+export const POST = withAuth(async (session, req: Request) => {
+  let raw: unknown = {};
+  try { raw = await req.json(); } catch { /* compatibilidad con el POST vacío anterior */ }
+  const parsed = z.object({ accountId: z.string().trim().min(1).optional() }).safeParse(raw);
+  if (!parsed.success) return apiError(422, "invalid", "Cuenta de plantillas inválida");
   try {
-    const updated = await syncTemplates(session.organizationId);
+    const updated = await syncTemplates(session.organizationId, parsed.data.accountId);
     return Response.json({ ok: true, updated });
   } catch (err) {
     if (err instanceof TemplateError) {

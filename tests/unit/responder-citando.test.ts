@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   saveMediaFile: vi.fn(),
   publish: vi.fn(),
   getCredentialsByOrg: vi.fn(),
+    getCredentialsForConversation: vi.fn(),
   /** Filas que devolverá cada `select`, en orden. */
   selectRows: [] as unknown[][],
   /** Cada INSERT: la tabla y los valores. */
@@ -40,6 +41,7 @@ vi.mock("@/server/whatsapp/credentials", async (importOriginal) => {
   return {
     ...original,
     getCredentialsByOrg: h.getCredentialsByOrg,
+    getCredentialsForConversation: async () => h.getCredentialsByOrg(),
     getCredentialsByPhoneNumberId: vi.fn(async () => ({
       organizationId: "org_1",
     })),
@@ -141,6 +143,7 @@ beforeEach(() => {
   h.saveMediaFile.mockReset();
   h.publish.mockReset();
   h.getCredentialsByOrg.mockReset();
+  h.getCredentialsForConversation.mockReset();
   h.selectRows.length = 0;
   h.inserts.length = 0;
 });

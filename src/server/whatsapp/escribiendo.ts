@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { graphRequest } from "@/lib/meta/client";
-import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { getCredentialsForConversation } from "@/server/whatsapp/credentials";
 
 export type ResultadoEscribiendo =
   | { ok: true }
@@ -21,7 +21,7 @@ export type ResultadoEscribiendo =
  */
 export async function mostrarEscribiendo(
   organizationId: string,
-  conv: Pick<typeof schema.conversation.$inferSelect, "id" | "isTest" | "channel">
+  conv: Pick<typeof schema.conversation.$inferSelect, "id" | "isTest" | "channel" | "phoneNumberId">
 ): Promise<ResultadoEscribiendo> {
   try {
     // Sandbox del Laboratorio: jamás toca la API real (guardrail del repo).
@@ -45,7 +45,7 @@ export async function mostrarEscribiendo(
     const wamid = msgs[0]?.waMessageId;
     if (!wamid) return { ok: false, reason: "no_inbound" };
 
-    const creds = await getCredentialsByOrg(organizationId);
+    const creds = await getCredentialsForConversation(organizationId, conv.phoneNumberId);
     if (!creds) return { ok: false, reason: "no_connection" };
 
     await graphRequest(`${creds.phoneNumberId}/messages`, {

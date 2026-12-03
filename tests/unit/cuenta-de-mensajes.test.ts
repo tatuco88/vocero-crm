@@ -480,6 +480,7 @@ describe("sincronizar plantillas", () => {
     db.local = [
       {
         id: "tpl_local",
+        accountId: "333",
         name: "hello_world",
         language: "en_US",
         status: "pending",

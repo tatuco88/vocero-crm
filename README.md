@@ -8,11 +8,13 @@
 Vocero es un CRM self-hosted y gratuito para negocios que venden por WhatsApp:
 bandeja en tiempo real, pipeline de ventas, el perfil y el conocimiento de tu
 agente, y un **Laboratorio** donde clientes simulados lo evalúan antes de que
-hable con clientes reales. La fase 1 para alojar varias empresas está
-implementada en `main` y verificada con PostgreSQL, 1.722 pruebas unitarias,
-54 comprobaciones E2E y revisión visual. La auditoría completa de aislamiento,
-el cerebro por organización y varias líneas de WhatsApp siguen pendientes;
-todavía no se debe activar para clientes reales.
+hable con clientes reales. Las fases de organización, aislamiento y cerebro por
+organización están implementadas. La fase 4 incorpora varias líneas oficiales
+de WhatsApp por negocio, con cada conversación y plantilla ligada a su cuenta.
+La implementación y sus pruebas unitarias pasan; falta verificar la migración
+con PostgreSQL y probar dos números de extremo a extremo.
+No conectes varias líneas para clientes reales hasta completar esas
+verificaciones.
 
 Vocero no trae agente: contesta el que conectas al lado.
 [Nea](https://github.com/kevinrivm/nea-agent) (MIT) es el recomendado y se
@@ -483,10 +485,13 @@ solas al arrancar.
    La demo deja configurado el agente (paso 1 listo); la llave de IA y el
    número siguen siendo tuyos.
 
-## Conexión del número de WhatsApp
+## Conexión de líneas de WhatsApp
 
-Vocero **consume** un token de la WhatsApp Cloud API — no implementa el
-Embedded Signup. Hay dos formas de obtenerlo:
+Vocero **consume** tokens de la WhatsApp Cloud API. Una organización puede
+guardar varias líneas; cada
+conversación responde desde el número por el que entró y las conversaciones
+iniciadas manualmente permiten elegir una línea. Repite los pasos por cada
+número que conectes. Hay dos formas de obtener las credenciales:
 
 ### Modo directo (el negocio tiene su propia app de Meta)
 

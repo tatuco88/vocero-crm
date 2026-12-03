@@ -267,6 +267,13 @@
       "when": 1796259892245,
       "tag": "0037_brain_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796319585295,
+      "tag": "0038_whatsapp_multiple_lines",
+      "breakpoints": true
     }
   ]
 }

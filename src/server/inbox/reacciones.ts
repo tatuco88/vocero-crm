@@ -18,7 +18,7 @@ import { FB_PREFIX, IG_PREFIX, resolveIdentity } from "@/server/inbox/identity";
 import type { WebhookMessage, WebhookValue } from "@/server/inbox/webhook";
 import { replyWindow } from "@/server/inbox/window";
 import { callGraphSend, SendError } from "@/server/inbox/send";
-import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { getCredentialsForConversation } from "@/server/whatsapp/credentials";
 import {
   getInstagramCredentialsByOrg,
   markInstagramReconnectRequired,
@@ -347,7 +347,10 @@ export async function reaccionar(input: {
 
   const objetivo = message.waMessageId!;
   if (conversation.channel === "whatsapp") {
-    const credentials = await getCredentialsByOrg(input.organizationId);
+    const credentials = await getCredentialsForConversation(
+      input.organizationId,
+      conversation.phoneNumberId
+    );
     if (!credentials) throw new ReaccionError("not_connected", "No hay número de WhatsApp conectado");
     if (credentials.status === "reconnect_required") {
       throw new ReaccionError(

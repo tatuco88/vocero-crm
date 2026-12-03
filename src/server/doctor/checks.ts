@@ -9,7 +9,7 @@ import { GENERATED_SECRETS, PLACEHOLDER_PREFIX } from "@/server/doctor/init-env"
 import { probeBucket, probeMediaDir } from "@/server/media-dir";
 import { testConnection, type ConnectionCheck } from "@/server/whatsapp/connect";
 import {
-  getCredentialsByOrg,
+  getCredentialsById,
   tokenLast4,
   type Credentials,
 } from "@/server/whatsapp/credentials";
@@ -353,7 +353,7 @@ export type StoredWhatsApp = {
 
 /**
  * Las conexiones guardadas, organización por organización y por la misma
- * puerta que usa la app (getCredentialsByOrg: query acotada + descifrado).
+ * puerta que usa la app (consulta acotada + descifrado).
  * Vocero raíz no tiene credenciales de WhatsApp en el entorno: viven cifradas
  * en la base.
  */
@@ -364,8 +364,13 @@ export async function loadWhatsAppCredentials(): Promise<StoredWhatsApp[]> {
     .from(schema.organization);
   const out: StoredWhatsApp[] = [];
   for (const org of orgs) {
+    const rows = await db
+      .select({ id: schema.metaCredentials.id, phoneNumberId: schema.metaCredentials.phoneNumberId, displayPhoneNumber: schema.metaCredentials.displayPhoneNumber })
+      .from(schema.metaCredentials)
+      .where(scoped(schema.metaCredentials.organizationId, org.id));
+    for (const row of rows) {
     try {
-      const credentials = await getCredentialsByOrg(org.id);
+      const credentials = await getCredentialsById(org.id, row.id);
       if (!credentials) continue;
       out.push({
         organization: org.name,
@@ -377,18 +382,8 @@ export async function loadWhatsAppCredentials(): Promise<StoredWhatsApp[]> {
       // La fila está, pero el token no descifra: ENCRYPTION_KEY distinta.
       // Cualquier otro error (tabla ausente, BD caída) sí sube.
       if (!isDecryptError(err)) throw err;
-      const rows = await db
-        .select({
-          phoneNumberId: schema.metaCredentials.phoneNumberId,
-          displayPhoneNumber: schema.metaCredentials.displayPhoneNumber,
-        })
-        .from(schema.metaCredentials)
-        .where(scoped(schema.metaCredentials.organizationId, org.id))
-        .limit(1);
-      const row = rows[0];
-      if (row) {
-        out.push({ organization: org.name, ...row, credentials: null });
-      }
+      out.push({ organization: org.name, phoneNumberId: row.phoneNumberId, displayPhoneNumber: row.displayPhoneNumber, credentials: null });
+    }
     }
   }
   return out;

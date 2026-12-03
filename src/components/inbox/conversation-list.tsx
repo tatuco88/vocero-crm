@@ -574,6 +574,11 @@ export function ConversationList({
                         )}
                       </span>
                       <span className="mt-1.5 flex items-center gap-1.5">
+                        {c.channel === "whatsapp" && (c.phoneNumber || c.phoneNumberId) && (
+                          <span className="inline-flex max-w-[10rem] truncate rounded-full border border-border-strong bg-chip px-2 py-0.5 text-[11px] font-medium text-text-2" title={`Línea de WhatsApp: ${c.phoneNumber ?? c.phoneNumberId}`}>
+                            {c.phoneNumber ?? c.phoneNumberId}
+                          </span>
+                        )}
                         {c.stageName && (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-chip px-2 py-0.5 text-[11px] font-medium text-text-2">
                             <span

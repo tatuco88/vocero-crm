@@ -27,7 +27,7 @@ export function TemplateSender({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/templates")
+    fetch(`/api/templates?conversationId=${encodeURIComponent(conversationId)}`)
       .then((r) => (r.ok ? r.json() : { templates: [] }))
       .then((d: { templates?: TemplateDto[] }) => {
         if (!cancelled) {
@@ -42,7 +42,7 @@ export function TemplateSender({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [conversationId]);
 
   if (templates === null) {
     return <p className="text-xs text-muted-foreground">Cargando plantillas…</p>;

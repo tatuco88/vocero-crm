@@ -1,31 +1,29 @@
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import {
-  desconectarCanal,
-  getCredentialsByOrg,
+  getCredentialsByPhoneNumberIdAndOrg,
+  listCredentialsByOrg,
   saveCredentials,
   tokenLast4,
+  CredentialsConflict,
 } from "@/server/whatsapp/credentials";
 import {
   descubrirCuentaDeMensajes,
   registerWebhookForNumber,
   testConnection,
-  unregisterWebhookForMessagingAccount,
-  unregisterWebhookForNumber,
 } from "@/server/whatsapp/connect";
 import {
-  webhookPath,
   webhookUrl,
   webhookVerifyToken,
 } from "@/server/whatsapp/webhook-url";
+import { desconectarLinea } from "@/server/whatsapp/disconnect";
 
 export const dynamic = "force-dynamic";
 
 export const GET = withAuth(async (session) => {
-  const creds = await getCredentialsByOrg(session.organizationId);
-  if (!creds) return Response.json({ connection: null });
-  return Response.json({
-    connection: {
+  const credentials = await listCredentialsByOrg(session.organizationId);
+  const connections = credentials.map((creds) => ({
+      id: creds.id,
       wabaId: creds.wabaId,
       messagingAccountId: creds.messagingAccountId,
       phoneNumberId: creds.phoneNumberId,
@@ -33,8 +31,8 @@ export const GET = withAuth(async (session) => {
       verifiedName: creds.verifiedName,
       status: creds.status,
       tokenLast4: tokenLast4(creds.token),
-    },
-  });
+    }));
+  return Response.json({ connections, connection: connections.length === 1 ? connections[0] : null });
 });
 
 const putSchema = z.object({
@@ -72,15 +70,22 @@ export const PUT = withAuth(async (session, req: Request) => {
     body.data
   );
 
-  await saveCredentials({
-    organizationId: session.organizationId,
-    wabaId: body.data.wabaId,
-    messagingAccountId,
-    phoneNumberId: body.data.phoneNumberId,
-    token: body.data.token,
-    displayPhoneNumber: check.displayPhoneNumber,
-    verifiedName: check.verifiedName,
-  });
+  try {
+    await saveCredentials({
+      organizationId: session.organizationId,
+      wabaId: body.data.wabaId,
+      messagingAccountId,
+      phoneNumberId: body.data.phoneNumberId,
+      token: body.data.token,
+      displayPhoneNumber: check.displayPhoneNumber,
+      verifiedName: check.verifiedName,
+    });
+  } catch (err) {
+    if (err instanceof CredentialsConflict) {
+      return apiError(409, err.code, err.message);
+    }
+    throw err;
+  }
 
   const webhook = await registerWebhookForNumber({
     wabaId: body.data.wabaId,
@@ -106,11 +111,15 @@ export const PUT = withAuth(async (session, req: Request) => {
  */
 async function resolverCuentaDeMensajes(
   organizationId: string,
-  data: { wabaId: string; token: string; messagingAccountId?: string }
+  data: { wabaId: string; phoneNumberId: string; token: string; messagingAccountId?: string }
 ): Promise<string | null> {
   if (data.messagingAccountId !== undefined) return data.messagingAccountId || null;
-  const guardada = (await getCredentialsByOrg(organizationId))?.messagingAccountId;
+  const guardada = (await getCredentialsByPhoneNumberIdAndOrg(organizationId, data.phoneNumberId))?.messagingAccountId;
   if (guardada) return guardada;
+  const deLaMismaWaba = (await listCredentialsByOrg(organizationId))
+    .find((credentials) => credentials.wabaId === data.wabaId && credentials.messagingAccountId)
+    ?.messagingAccountId;
+  if (deLaMismaWaba) return deLaMismaWaba;
   return descubrirCuentaDeMensajes(data.wabaId, data.token);
 }
 
@@ -125,21 +134,10 @@ async function resolverCuentaDeMensajes(
  * conexión. Idempotente: sin conexión responde 200 igual.
  */
 export const DELETE = withAuth(async (session) => {
-  const creds = await getCredentialsByOrg(session.organizationId);
-  if (creds) {
-    await unregisterWebhookForNumber({
-      phoneNumberId: creds.phoneNumberId,
-      token: creds.token,
-      webhookPath: webhookPath("wa"),
-    });
-    if (creds.messagingAccountId && creds.messagingAccountId !== creds.wabaId) {
-      await unregisterWebhookForMessagingAccount({
-        messagingAccountId: creds.messagingAccountId,
-        token: creds.token,
-        webhookPath: webhookPath("wa"),
-      });
-    }
+  const credentials = await listCredentialsByOrg(session.organizationId);
+  if (credentials.length > 1) {
+    return apiError(409, "connection_required", "Indica qué número quieres desconectar");
   }
-  await desconectarCanal(session.organizationId);
+  if (credentials[0]) await desconectarLinea(session.organizationId, credentials[0].id);
   return Response.json({ ok: true });
 });

@@ -10,7 +10,7 @@ de skills, scripts ni plugins de ningún asistente.
 
 ## Principios inviolables
 
-- **Multiempresa aprobada en la constitución 1.5.0:** la fase 1 de `specs/081-organizaciones-y-sesion/` está implementada y verificada en `main`: migración vacía/existente, gates de código, 54 comprobaciones E2E y revisión visual. Sigue la auditoría de aislamiento de la fase 2; aún no están listos el cerebro por organización ni varias líneas de WhatsApp, así que los clientes reales no deben activarse todavía. El superadmin crea organizaciones e invita a sus dueños, pero no obtiene acceso automático a sus chats.
+- **Multiempresa aprobada en la constitución 1.5.0:** las fases 1–3 cubren organización, aislamiento y cerebro por organización. La fase 4 añade varias líneas oficiales de WhatsApp por organización, con conversaciones y plantillas asociadas a la línea correcta. La implementación y las pruebas unitarias están en la rama de trabajo; faltan la verificación de migración con PostgreSQL, los flujos E2E y una prueba real con dos números antes de usar varias líneas con clientes. El superadmin crea organizaciones e invita a sus dueños, pero no obtiene acceso automático a sus chats.
 - **Solo WhatsApp Cloud API oficial.** Nada de Baileys ni sesiones web. Todo tráfico a Meta pasa por `src/lib/meta/client.ts`.
 - **Secretos cifrados en reposo** (AES-256-GCM, `src/lib/crypto/`); jamás al cliente ni a logs. Los tokens de WhatsApp y del proveedor de IA solo enseñan sus últimos 4.
 - **El token de WhatsApp nunca sale del CRM.** Un bot externo conversa a través de `/api/bot/*`, no con Meta.

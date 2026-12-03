@@ -436,6 +436,10 @@ export const conversation = pgTable(
      * responder; WhatsApp no lo necesita y queda null.
      */
     channelThreadRef: text("channel_thread_ref"),
+    /** 084 — Línea oficial que recibió o iniciará este hilo de WhatsApp. */
+    phoneNumberId: text("phone_number_id"),
+    /** 084 — Rótulo histórico; sobrevive a desconectar la credencial. */
+    phoneNumber: text("phone_number"),
     aiEnabled: boolean("ai_enabled").notNull().default(true),
     handoffAt: timestamp("handoff_at"),
     handoffReason: text("handoff_reason", {
@@ -475,11 +479,23 @@ export const conversation = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    // Una conversación real por contacto; las de prueba no compiten.
-    uniqueIndex("conversation_org_contact_real_uq")
+    // 084 — Un contacto puede escribir a dos líneas del negocio: sus hilos de
+    // WhatsApp son distintos por número. Los canales restantes mantienen uno.
+    uniqueIndex("conversation_org_contact_wa_line_uq")
+      .on(t.organizationId, t.contactId, t.phoneNumberId)
+      .where(
+        sql`${t.isTest} = false and ${t.channel} = 'whatsapp' and ${t.phoneNumberId} is not null`
+      ),
+    uniqueIndex("conversation_org_contact_wa_unassigned_uq")
       .on(t.organizationId, t.contactId)
-      .where(sql`${t.isTest} = false`),
+      .where(
+        sql`${t.isTest} = false and ${t.channel} = 'whatsapp' and ${t.phoneNumberId} is null`
+      ),
+    uniqueIndex("conversation_org_contact_other_uq")
+      .on(t.organizationId, t.contactId)
+      .where(sql`${t.isTest} = false and ${t.channel} <> 'whatsapp'`),
     index("conversation_org_last_idx").on(t.organizationId, t.lastMessageAt),
+    index("conversation_org_phone_idx").on(t.organizationId, t.phoneNumberId),
   ]
 );
 
@@ -648,7 +664,8 @@ export const metaCredentials = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("meta_credentials_org_uq").on(t.organizationId),
+    // 084 — Una fila por Phone Number ID; la organización puede tener varias.
+    index("meta_credentials_org_idx").on(t.organizationId, t.phoneNumberId),
     // El webhook enruta por phone_number_id: debe ser único en la instancia.
     uniqueIndex("meta_credentials_phone_uq").on(t.phoneNumberId),
   ]
@@ -855,6 +872,8 @@ export const template = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    /** 084 — WABA o Messaging Account donde Meta guarda esta plantilla. */
+    accountId: text("account_id").notNull().default("legacy"),
     name: text("name").notNull(),
     language: text("language").notNull(),
     category: text("category").notNull(),
@@ -870,8 +889,9 @@ export const template = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("template_org_name_lang_uq").on(
+    uniqueIndex("template_org_account_name_lang_uq").on(
       t.organizationId,
+      t.accountId,
       t.name,
       t.language
     ),

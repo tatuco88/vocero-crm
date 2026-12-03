@@ -8,7 +8,6 @@ import {
   Info,
   ShieldCheck,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,6 +16,7 @@ import { EmbeddedSignup } from "./embedded-signup";
 import { EntregasCard } from "./entregas-card";
 
 type Connection = {
+  id: string;
   wabaId: string;
   messagingAccountId: string | null;
   phoneNumberId: string;
@@ -55,7 +55,8 @@ type LastRegistration = {
 };
 
 export function WhatsappWizard() {
-  const [connection, setConnection] = useState<Connection | null>(null);
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [editing, setEditing] = useState<Connection | null>(null);
   const [webhook, setWebhook] = useState<WebhookInfo | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [registration, setRegistration] = useState<LastRegistration | null>(
@@ -67,7 +68,7 @@ export function WhatsappWizard() {
       fetch("/api/settings/whatsapp").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/settings/webhook").then((r) => (r.ok ? r.json() : null)),
     ]).catch(() => [null, null]);
-    if (c) setConnection(c.connection);
+    if (c) setConnections(c.connections ?? (c.connection ? [c.connection] : []));
     if (w) setWebhook(w);
     setLoaded(true);
   }, []);
@@ -82,48 +83,22 @@ export function WhatsappWizard() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      {connection?.status === "reconnect_required" && (
-        <div className="flex flex-wrap items-start gap-2 rounded-lg border border-danger-soft bg-danger-tint p-4 text-sm">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-          <div className="min-w-[12rem] flex-1">
-            <p className="font-medium text-danger-text">
-              El token de WhatsApp expiró o fue revocado.
-            </p>
-            <p className="text-danger-text opacity-80">
-              Los envíos están pausados. Pega un token nuevo abajo y prueba la
-              conexión para reconectar.
-            </p>
-          </div>
-          <Desconectar
-            onHecho={() => {
-              setRegistration(null);
-              void refetch();
-            }}
-          />
-        </div>
-      )}
-
-      {connection && connection.status === "connected" && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-success-soft bg-success-tint p-4">
-          <CheckCircle2 className="h-5 w-5 text-success" />
+      {connections.map((connection) => (
+        <div key={connection.id} className={`flex flex-wrap items-center gap-3 rounded-lg border p-4 ${connection.status === "connected" ? "border-success-soft bg-success-tint" : "border-danger-soft bg-danger-tint"}`}>
+          {connection.status === "connected" ? <CheckCircle2 className="h-5 w-5 text-success" /> : <AlertTriangle className="h-5 w-5 text-destructive" />}
           <div className="min-w-[12rem] flex-1 text-sm">
-            <p className="font-medium text-success-text">
-              Número conectado: {connection.displayPhoneNumber ?? connection.phoneNumberId}
+            <p className={`font-medium ${connection.status === "connected" ? "text-success-text" : "text-danger-text"}`}>
+              {connection.displayPhoneNumber ?? connection.phoneNumberId}
             </p>
-            <p className="text-success-text opacity-80">
+            <p className="text-muted-foreground">
               {connection.verifiedName ? `${connection.verifiedName} · ` : ""}
-              token …{connection.tokenLast4}
+              token …{connection.tokenLast4} · {connection.status === "connected" ? "Conectado" : "Reconexión necesaria"}
             </p>
           </div>
-          <Badge variant="success">Conectado</Badge>
-          <Desconectar
-            onHecho={() => {
-              setRegistration(null);
-              void refetch();
-            }}
-          />
+          <Button variant="outline" size="sm" onClick={() => setEditing(connection)}>Actualizar token</Button>
+          <Desconectar connectionId={connection.id} onHecho={() => { setRegistration(null); setEditing(null); void refetch(); }} />
         </div>
-      )}
+      ))}
 
       {/* 066 — La conexión oficial con Meta. Sin la app configurada en la
           instancia no se dibuja y queda solo el alta manual de abajo. */}
@@ -140,19 +115,22 @@ export function WhatsappWizard() {
       <ConnectForm
         // 066 — Se rehace si la conexión cambia por «Conectar con Meta»:
         // los campos toman los IDs nuevos.
-        key={connection?.phoneNumberId ?? "sin-conexion"}
-        existing={connection}
+        key={editing?.phoneNumberId ?? "nueva-linea"}
+        existing={editing}
+        hasConnections={connections.length > 0}
         registration={registration?.from === "save" ? registration.result : null}
         onRegistration={(result) =>
           setRegistration(result ? { result, from: "save" } : null)
         }
-        onSaved={() => void refetch()}
+          onSaved={() => { setEditing(null); void refetch(); }}
       />
+
+      {editing && <Button variant="outline" size="sm" onClick={() => setEditing(null)}>Agregar otro número</Button>}
 
       {webhook && (
         <WebhookCard
           webhook={webhook}
-          connection={connection}
+          connections={connections}
           registration={registration?.from === "button" ? registration.result : null}
           onRegistration={(result) =>
             setRegistration(result ? { result, from: "button" } : null)
@@ -161,7 +139,7 @@ export function WhatsappWizard() {
       )}
 
       {/* 047 — Lo que llegó y no pudo entrar a la bandeja. */}
-      {connection && <EntregasCard />}
+      {connections.length > 0 && <EntregasCard />}
     </div>
   );
 }
@@ -173,7 +151,7 @@ export function WhatsappWizard() {
  * instante — no es un ajuste, es apagar el canal. Lo que NO hace es borrar la
  * bandeja, y el aviso lo dice: sin eso, nadie se atreve a tocarlo.
  */
-function Desconectar({ onHecho }: { onHecho: () => void }) {
+function Desconectar({ connectionId, onHecho }: { connectionId: string; onHecho: () => void }) {
   const [confirmando, setConfirmando] = useState(false);
   const [yendo, setYendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -182,7 +160,7 @@ function Desconectar({ onHecho }: { onHecho: () => void }) {
     setYendo(true);
     setError(null);
     try {
-      const res = await fetch("/api/settings/whatsapp", { method: "DELETE" });
+      const res = await fetch(`/api/settings/whatsapp/${connectionId}`, { method: "DELETE" });
       if (res.ok) {
         setConfirmando(false);
         onHecho();
@@ -238,11 +216,13 @@ function Desconectar({ onHecho }: { onHecho: () => void }) {
 
 function ConnectForm({
   existing,
+  hasConnections,
   registration,
   onRegistration,
   onSaved,
 }: {
   existing: Connection | null;
+  hasConnections: boolean;
   registration: WebhookRegistration | null;
   onRegistration: (result: WebhookRegistration | null) => void;
   onSaved: () => void;
@@ -332,7 +312,7 @@ function ConnectForm({
     <Card>
       <CardHeader>
         <CardTitle>
-          {existing ? "Reconectar / actualizar el número" : "Conectar tu número de WhatsApp"}
+          {existing ? "Actualizar esta línea de WhatsApp" : hasConnections ? "Conectar otro número de WhatsApp" : "Conectar tu número de WhatsApp"}
         </CardTitle>
         <CardDescription>
           Pega las credenciales de WhatsApp Cloud API. El token se valida
@@ -557,17 +537,24 @@ function MessagingAccountNotice({ result }: { result: MessagingAccountRegistrati
 
 function WebhookCard({
   webhook,
-  connection,
+  connections,
   registration,
   onRegistration,
 }: {
   webhook: WebhookInfo;
-  connection: Connection | null;
+  connections: Connection[];
   registration: WebhookRegistration | null;
   onRegistration: (result: WebhookRegistration | null) => void;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [registering, setRegistering] = useState(false);
+  const [selectedConnectionId, setSelectedConnectionId] = useState(connections[0]?.id ?? "");
+  useEffect(() => {
+    if (!connections.some((c) => c.id === selectedConnectionId)) {
+      setSelectedConnectionId(connections[0]?.id ?? "");
+    }
+  }, [connections, selectedConnectionId]);
+  const connection = connections.find((c) => c.id === selectedConnectionId) ?? null;
   const canRegister = connection?.status === "connected";
 
   async function register(recuperar = false) {
@@ -582,9 +569,8 @@ function WebhookCard({
     onRegistration(null);
     const res = await fetch("/api/settings/webhook", {
       method: "POST",
-      ...(recuperar
-        ? { headers: { "content-type": "application/json" }, body: JSON.stringify({ recuperar: true }) }
-        : {}),
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ recuperar, phoneNumberId: connection?.phoneNumberId }),
     }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as
       | (WebhookRegistration & { error?: { message?: string } })
@@ -619,6 +605,14 @@ function WebhookCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        {connections.length > 1 && (
+          <div className="space-y-1.5">
+            <Label htmlFor="webhook-phone">Número</Label>
+            <select id="webhook-phone" value={selectedConnectionId} onChange={(e) => { setSelectedConnectionId(e.target.value); onRegistration(null); }} className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
+              {connections.map((c) => <option key={c.id} value={c.id}>{c.displayPhoneNumber ?? c.phoneNumberId}</option>)}
+            </select>
+          </div>
+        )}
         {canRegister && (
           <div className="space-y-2">
             <Button

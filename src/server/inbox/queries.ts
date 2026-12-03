@@ -194,6 +194,8 @@ export function serializeConversation(
   return {
     id: c.id,
     channel: c.channel,
+    phoneNumberId: c.phoneNumberId,
+    phoneNumber: c.phoneNumber,
     contact: { id: contact.id, name: contact.name, phone: contact.phone },
     stageName,
     aiEnabled: c.aiEnabled,

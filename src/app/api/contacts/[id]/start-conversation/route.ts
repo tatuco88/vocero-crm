@@ -5,6 +5,7 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { getContactById } from "@/server/contacts";
 import { getOrCreateConversation } from "@/server/inbox/ingest";
+import { getCredentialsByPhoneNumberIdAndOrg, listCredentialsByOrg } from "@/server/whatsapp/credentials";
 import { anotarSalidaDelEquipo } from "@/server/inbox/reactivacion";
 import { SendError } from "@/server/inbox/send";
 import { isWindowOpen } from "@/server/inbox/window";
@@ -20,6 +21,7 @@ type Params = { params: Promise<{ id: string }> };
 
 const bodySchema = z.object({
   templateId: z.string().min(1),
+  phoneNumberId: z.string().trim().min(1).optional(),
   variables: z.array(z.string().trim().max(500)).max(10).optional(),
 });
 
@@ -42,6 +44,23 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
   const body = await parseBody(req, bodySchema);
   if (!body.ok) return body.response;
 
+  const lines = await listCredentialsByOrg(session.organizationId);
+  const phoneNumberId = body.data.phoneNumberId ?? (lines.length === 1 ? lines[0]?.phoneNumberId : undefined);
+  if (!phoneNumberId) {
+    return apiError(422, "phone_number_required", "Selecciona desde qué número de WhatsApp iniciar la conversación");
+  }
+  const line = await getCredentialsByPhoneNumberIdAndOrg(session.organizationId, phoneNumberId);
+  if (!line) return apiError(422, "line_not_found", "El número seleccionado ya no está conectado");
+
+  const selectedTemplate = await getDb()
+    .select({ accountId: schema.template.accountId })
+    .from(schema.template)
+    .where(scoped(schema.template.organizationId, session.organizationId, eq(schema.template.id, body.data.templateId)))
+    .limit(1);
+  if (!selectedTemplate[0] || selectedTemplate[0].accountId !== (line.messagingAccountId || line.wabaId)) {
+    return apiError(422, "template_line_mismatch", "La plantilla no pertenece a la cuenta del número seleccionado");
+  }
+
   const db = getDb();
   const existing = await db
     .select({ id: schema.conversation.id, lastInboundAt: schema.conversation.lastInboundAt })
@@ -51,6 +70,8 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
         schema.conversation.organizationId,
         session.organizationId,
         eq(schema.conversation.contactId, id),
+        eq(schema.conversation.channel, "whatsapp"),
+        eq(schema.conversation.phoneNumberId, phoneNumberId),
         eq(schema.conversation.isTest, false)
       )
     )
@@ -66,8 +87,11 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
     );
   }
 
-  const conversation =
-    existing[0] ?? (await getOrCreateConversation(session.organizationId, id));
+  const conversation = existing[0] ?? (await getOrCreateConversation(session.organizationId, id, {
+    channel: "whatsapp",
+    phoneNumberId: line.phoneNumberId,
+    phoneNumber: line.displayPhoneNumber,
+  }));
 
   try {
     const result = await sendTemplate({

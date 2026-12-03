@@ -29,7 +29,9 @@ export function StartConversation({
   contactId: string;
   onStarted: (conversationId: string) => void;
 }) {
-  const [templates, setTemplates] = useState<TemplateDto[] | null>(null);
+  const [allTemplates, setAllTemplates] = useState<TemplateDto[] | null>(null);
+  const [lines, setLines] = useState<{ phoneNumberId: string; displayPhoneNumber: string | null; wabaId: string; messagingAccountId: string | null }[] | null>(null);
+  const [phoneNumberId, setPhoneNumberId] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [vars, setVars] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
@@ -37,17 +39,31 @@ export function StartConversation({
 
   useEffect(() => {
     void (async () => {
-      const res = await fetch("/api/templates").catch(() => null);
-      if (!res?.ok) return setTemplates([]);
-      const data = (await res.json()) as { templates: TemplateDto[] };
-      const aprobadas = data.templates.filter((t) => t.status === "approved");
-      setTemplates(aprobadas);
-      setTemplateId(aprobadas[0]?.id ?? "");
+      const [templateRes, lineRes] = await Promise.all([
+        fetch("/api/templates").catch(() => null),
+        fetch("/api/settings/whatsapp").catch(() => null),
+      ]);
+      const templateData = templateRes?.ok ? await templateRes.json() as { templates: TemplateDto[] } : { templates: [] };
+      const lineData = lineRes?.ok ? await lineRes.json() as { connections?: typeof lines } : { connections: [] };
+      const nextLines = lineData.connections ?? [];
+      setAllTemplates(templateData.templates);
+      setLines(nextLines);
+      if (nextLines.length === 1) setPhoneNumberId(nextLines[0]!.phoneNumberId);
     })();
   }, []);
 
+  const linea = lines?.find((l) => l.phoneNumberId === phoneNumberId) ?? null;
+  const accountId = linea ? (linea.messagingAccountId || linea.wabaId) : null;
+  const templates = allTemplates === null ? null : allTemplates.filter((t) => t.status === "approved" && t.accountId === accountId);
   const elegida = templates?.find((t) => t.id === templateId) ?? null;
   const nVars = elegida ? countVariables(elegida.body) : 0;
+
+  useEffect(() => {
+    if (templates?.length && !templates.some((t) => t.id === templateId)) {
+      setTemplateId(templates[0]!.id);
+      setVars([]);
+    }
+  }, [templates, templateId]);
 
   async function enviar() {
     setEnviando(true);
@@ -57,6 +73,7 @@ export function StartConversation({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         templateId,
+        phoneNumberId,
         variables: nVars > 0 ? vars.slice(0, nVars) : undefined,
       }),
     }).catch(() => null);
@@ -73,8 +90,36 @@ export function StartConversation({
     onStarted(data?.conversationId ?? "");
   }
 
-  if (templates === null) {
+  if (templates === null || lines === null) {
     return <p className="text-xs text-text-3">Cargando plantillas…</p>;
+  }
+
+  if (lines.length === 0) {
+    return <p className="text-xs text-text-3">Conecta primero un número de WhatsApp en Configuración.</p>;
+  }
+
+  if (lines.length > 1 && !phoneNumberId) {
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-text-3">Elige el número desde el que iniciarás este chat.</p>
+        <select value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)} aria-label="Número de WhatsApp para iniciar" className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm">
+          <option value="">Selecciona el número de WhatsApp</option>
+          {lines.map((l) => <option key={l.phoneNumberId} value={l.phoneNumberId}>{l.displayPhoneNumber ?? l.phoneNumberId}</option>)}
+        </select>
+      </div>
+    );
+  }
+
+  if (templates.length === 0 && lines.length > 1) {
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-text-3">No hay plantillas aprobadas para esta cuenta. También puedes cambiar el número.</p>
+        <select value={phoneNumberId} onChange={(e) => { setPhoneNumberId(e.target.value); setTemplateId(""); setVars([]); }} aria-label="Número de WhatsApp para iniciar" className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm">
+          {lines.map((l) => <option key={l.phoneNumberId} value={l.phoneNumberId}>{l.displayPhoneNumber ?? l.phoneNumberId}</option>)}
+        </select>
+        <Link href="/settings/templates" className="text-xs underline">Administrar plantillas</Link>
+      </div>
+    );
   }
 
   if (templates.length === 0) {
@@ -99,6 +144,12 @@ export function StartConversation({
       <p className="text-xs text-text-3">
         Nunca te ha escrito: para iniciar hay que usar una plantilla aprobada.
       </p>
+      {lines.length > 1 && (
+        <select value={phoneNumberId} onChange={(e) => { setPhoneNumberId(e.target.value); setTemplateId(""); setVars([]); }} aria-label="Número de WhatsApp para iniciar" className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm">
+          <option value="">Selecciona el número de WhatsApp</option>
+          {lines.map((l) => <option key={l.phoneNumberId} value={l.phoneNumberId}>{l.displayPhoneNumber ?? l.phoneNumberId}</option>)}
+        </select>
+      )}
       <select
         value={templateId}
         onChange={(e) => {

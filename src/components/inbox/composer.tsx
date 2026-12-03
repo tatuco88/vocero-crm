@@ -130,7 +130,7 @@ export function Composer({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/templates")
+    fetch(`/api/templates?conversationId=${encodeURIComponent(conversation.id)}`)
       .then((r) => (r.ok ? r.json() : { templates: [] }))
       .then((d: { templates?: TemplateDto[] }) => {
         if (!cancelled)
@@ -140,7 +140,7 @@ export function Composer({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [conversation.id]);
 
   // 039: al elegir «Responder» se escribe ya, sin buscar el campo.
   useEffect(() => {

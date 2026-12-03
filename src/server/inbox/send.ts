@@ -6,7 +6,7 @@ import { graphRequest, MetaApiError, normalizeRecipient } from "@/lib/meta/clien
 import { destinatarioMeta, type Destinatario } from "@/lib/meta/destinatario";
 import { publish } from "@/server/events/bus";
 import {
-  getCredentialsByOrg,
+  getCredentialsForConversation,
   markReconnectRequired,
   type Credentials,
 } from "@/server/whatsapp/credentials";
@@ -326,7 +326,10 @@ async function prepareSend(
     );
   }
 
-  const credentials = await getCredentialsByOrg(organizationId);
+  const credentials = await getCredentialsForConversation(
+    organizationId,
+    row.conversation.phoneNumberId
+  );
   if (!credentials) {
     throw new SendError("not_connected", "No hay número de WhatsApp conectado");
   }
@@ -689,7 +692,9 @@ export async function sendMediaMessage(input: {
       sendErr = err;
     } else if (err instanceof MetaApiError && err.isAuthError) {
       // Mismo criterio que el texto: SOLO 401/código 190 (fix 2026-08-04).
-      await markReconnectRequired(input.organizationId);
+      if (target.credentials) {
+        await markReconnectRequired(input.organizationId, target.credentials.phoneNumberId);
+      }
       sendErr = new SendError(
         "reconnect_required",
         "El token de WhatsApp expiró: reconecta el número en Configuración"
@@ -827,7 +832,7 @@ export async function callGraphSend(
   } catch (err) {
     if (err instanceof MetaApiError) {
       if (err.isAuthError) {
-        await markReconnectRequired(credentials.organizationId);
+        await markReconnectRequired(credentials.organizationId, credentials.phoneNumberId);
         throw new SendError(
           "reconnect_required",
           "El token de WhatsApp expiró: reconecta el número en Configuración"

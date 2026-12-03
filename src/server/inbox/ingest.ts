@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -274,16 +274,25 @@ export async function getOrCreateContact(
 export async function getOrCreateConversation(
   organizationId: string,
   contactId: string,
-  opts?: { channel?: Channel; threadRef?: string | null }
+  opts?: {
+    channel?: Channel;
+    threadRef?: string | null;
+    phoneNumberId?: string | null;
+    phoneNumber?: string | null;
+  }
 ) {
   const db = getDb();
+  const channel = opts?.channel ?? "whatsapp";
+  const phoneNumberId = channel === "whatsapp" ? opts?.phoneNumberId ?? null : null;
   const inserted = await db
     .insert(schema.conversation)
     .values({
       id: newId("conversation"),
       organizationId,
       contactId,
-      channel: opts?.channel ?? "whatsapp",
+      channel,
+      phoneNumberId,
+      phoneNumber: phoneNumberId ? opts?.phoneNumber ?? null : null,
       channelThreadRef: opts?.threadRef ?? null,
       // 027: hereda la pausa del contacto en el mismo INSERT. Si se leyera
       // antes, cada mensaje entrante pagaría una consulta más, y entre la
@@ -301,7 +310,11 @@ export async function getOrCreateConversation(
       and(
         eq(schema.conversation.organizationId, organizationId),
         eq(schema.conversation.contactId, contactId),
-        eq(schema.conversation.isTest, false)
+        eq(schema.conversation.isTest, false),
+        eq(schema.conversation.channel, channel),
+        phoneNumberId
+          ? eq(schema.conversation.phoneNumberId, phoneNumberId)
+          : isNull(schema.conversation.phoneNumberId)
       )
     )
     .limit(1);
@@ -321,6 +334,14 @@ export async function getOrCreateConversation(
         )
       );
     existing.channelThreadRef = opts.threadRef;
+  }
+  if (phoneNumberId && existing.phoneNumberId === null) {
+    await db
+      .update(schema.conversation)
+      .set({ phoneNumberId, phoneNumber: opts?.phoneNumber ?? null, updatedAt: new Date() })
+      .where(scoped(schema.conversation.organizationId, organizationId, eq(schema.conversation.id, existing.id)));
+    existing.phoneNumberId = phoneNumberId;
+    existing.phoneNumber = opts?.phoneNumber ?? null;
   }
   return existing;
 }
@@ -385,6 +406,8 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
         replyToWaMessageId: citaDelWebhook(msg),
         anuncio: anuncioDeWhatsapp(msg.referral),
         despertar: false,
+        phoneNumberId: credentials.phoneNumberId,
+        phoneNumber: credentials.displayPhoneNumber,
       });
       continue;
     }
@@ -416,6 +439,8 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       // 018: normalizado aquí, en el adaptador del canal; la ingesta no sabe
       // de qué forma lo mandó Meta.
       anuncio: anuncioDeWhatsapp(msg.referral),
+      phoneNumberId: credentials.phoneNumberId,
+      phoneNumber: credentials.displayPhoneNumber,
     });
   }
 }
@@ -453,7 +478,7 @@ export async function processEchoesValue(value: WebhookValue): Promise<void> {
       continue;
     }
     try {
-      await ingestManualEcho(credentials.organizationId, echo);
+      await ingestManualEcho(credentials.organizationId, echo, credentials.phoneNumberId, credentials.displayPhoneNumber);
     } catch (err) {
       // Un echo malformado jamás tumba el webhook (edge case del spec).
       console.error(`[webhook] error procesando echo ${echo.id}:`, err);
@@ -463,7 +488,9 @@ export async function processEchoesValue(value: WebhookValue): Promise<void> {
 
 async function ingestManualEcho(
   organizationId: string,
-  echo: WebhookMessage
+  echo: WebhookMessage,
+  phoneNumberId: string,
+  phoneNumber: string | null
 ): Promise<void> {
   const db = getDb();
   const identity = normalizeMx(echo.to!);
@@ -474,7 +501,10 @@ async function ingestManualEcho(
     waUserId: null,
     profileName: null,
   });
-  const conversation = await getOrCreateConversation(organizationId, contact.id);
+  const conversation = await getOrCreateConversation(organizationId, contact.id, {
+    phoneNumberId,
+    phoneNumber,
+  });
 
   const waTimestamp = toDate(echo.timestamp);
   // 074: una tarjeta o encuesta que el negocio mandó desde el teléfono se
@@ -555,6 +585,9 @@ export async function ingestInboundMessage(input: {
   replyToWaMessageId?: string | null;
   /** 014: hilo en la plataforma de origen (Zernio); null en WhatsApp. */
   threadRef?: string | null;
+  /** 084 — línea oficial de WhatsApp que recibió el mensaje. */
+  phoneNumberId?: string | null;
+  phoneNumber?: string | null;
   /** 016/018: el anuncio que abrió la conversación, ya normalizado por el canal. */
   anuncio?: AnuncioDeOrigen | null;
   /**
@@ -575,7 +608,12 @@ export async function ingestInboundMessage(input: {
   const conversation = await getOrCreateConversation(
     organizationId,
     contact.id,
-    { channel: contact.channel, threadRef: input.threadRef ?? null }
+    {
+      channel: contact.channel,
+      threadRef: input.threadRef ?? null,
+      phoneNumberId: input.phoneNumberId,
+      phoneNumber: input.phoneNumber,
+    }
   );
 
   // 016/018 — Si el mensaje viene de un anuncio, capturar su origen ANTES del
