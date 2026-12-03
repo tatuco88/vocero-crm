@@ -931,11 +931,28 @@ disponibilidad. El motor calcula con lo suyo y los compromisos de fuera se
 reflejan con bloqueos manuales; meter al proveedor en ese camino acoplaría su
 latencia y sus caídas a la pantalla que más se usa.
 
+## Operación en piloto multiempresa
+
+La fase 4 permite varias líneas de WhatsApp por organización, pero antes de
+usarlas con clientes hay que validar la migración `0038` con PostgreSQL,
+completar los flujos E2E y probar dos números. La fase 5 añade snapshots
+operativos privados: owner/admin consulta su negocio en
+`GET /api/settings/operations?window=24h|7d|30d`; superadmin consulta agregados
+de la instalación en `GET /api/platform/operations?window=24h|7d|30d`. No hay
+histórico de métricas; las cuotas de cgroup pueden aparecer como desconocidas
+si el proveedor no las expone.
+
+El piloto soporta **una sola réplica web**. Aunque PostgreSQL comparte los
+eventos SSE y los workers de webhooks/despacho reclaman trabajo con leases, el
+Laboratorio aún corre dentro del proceso web y no tiene lease distribuido.
+Antes de habilitar varias réplicas hay que volver durable su ejecución y su
+recuperación.
+
 ## Stack
 
 Next.js 15 (App Router) + React 19 · TypeScript estricto · PostgreSQL +
-Drizzle ORM · Better Auth · Tailwind CSS · SSE (sin WebSockets) · Docker
-multi-stage con migraciones al arranque. Diseñado para que una agencia lo
+Drizzle ORM · Better Auth · Tailwind CSS · SSE con fanout Postgres (sin
+WebSockets) · Docker multi-stage con migraciones al arranque. Diseñado para que una agencia lo
 modifique con un asistente de IA: specs y decisiones de diseño en
 [`specs/`](specs/), guía de modificación en [`AGENTS.md`](AGENTS.md) (y lo específico de Claude Code en [`CLAUDE.md`](CLAUDE.md)).
 

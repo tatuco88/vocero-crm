@@ -5,6 +5,7 @@ import { leerConfigDespacho } from "@/server/brains/config";
 import { hayDespachosConfigurados } from "@/server/brains/connection";
 import { iniciarWorker, tanda } from "@/server/dispatch/worker";
 import { iniciarRedDeSeguridad } from "@/server/dispatch/red-de-seguridad";
+import { iniciarBusCompartido } from "@/server/events/bus";
 import { cifrarSecretosEnClaro } from "@/server/zernio/secreto-guardado";
 import { barrido, iniciarBarrido } from "@/server/webhooks/worker";
 
@@ -125,6 +126,7 @@ export async function resumeDispatch(): Promise<void> {
  * evento en proceso cuya reserva venció, o uno pendiente de reintento).
  */
 export function resumeWebhooks(): void {
+  iniciarBusCompartido();
   iniciarBarrido();
   void barrido();
 }

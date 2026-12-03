@@ -116,6 +116,7 @@ export function useEvents(handlers: EventHandlers): void {
       listen(es, "booking.updated", (d) =>
         handlersRef.current.onBookingUpdated?.(d as never)
       );
+      listen(es, "connection.resync", () => handlersRef.current.onReconnect?.());
 
       es.onerror = () => {
         if (es !== source) return;

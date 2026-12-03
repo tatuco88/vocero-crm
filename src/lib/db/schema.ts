@@ -1,5 +1,6 @@
 import {
   boolean,
+  bigint,
   check,
   index,
   integer,
@@ -126,6 +127,29 @@ export const invitation = pgTable("invitation", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
 }, (t) => [uniqueIndex("invitation_activation_token_hash_uq").on(t.activationTokenHash)]);
+
+/** 085 — Presupuesto compartido de solicitudes por tenant; no guarda IP ni credenciales. */
+export const tenantRateLimit = pgTable(
+  "tenant_rate_limit",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    scope: text("scope", {
+      enum: ["bot_api", "api_v1", "api_v1_send", "agent_simulate"],
+    }).notNull(),
+    tokensMilli: integer("tokens_milli").notNull(),
+    updatedAtMs: bigint("updated_at_ms", { mode: "number" }).notNull(),
+    lastAllowed: boolean("last_allowed").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.scope], name: "tenant_rate_limit_pk" }),
+    check(
+      "tenant_rate_limit_tokens_check",
+      sql`${t.tokensMilli} >= 0`
+    ),
+  ]
+);
 
 /* ============================================================
  * Dominio (toda tabla lleva organization_id NOT NULL + índice org-first)
@@ -585,6 +609,7 @@ export const message = pgTable(
       t.conversationId,
       t.createdAt
     ),
+    index("message_org_created_idx").on(t.organizationId, t.createdAt),
   ]
 );
 

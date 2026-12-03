@@ -10,7 +10,7 @@ de skills, scripts ni plugins de ningún asistente.
 
 ## Principios inviolables
 
-- **Multiempresa aprobada en la constitución 1.5.0:** las fases 1–3 cubren organización, aislamiento y cerebro por organización. La fase 4 añade varias líneas oficiales de WhatsApp por organización, con conversaciones y plantillas asociadas a la línea correcta. La implementación y las pruebas unitarias están en la rama de trabajo; faltan la verificación de migración con PostgreSQL, los flujos E2E y una prueba real con dos números antes de usar varias líneas con clientes. El superadmin crea organizaciones e invita a sus dueños, pero no obtiene acceso automático a sus chats.
+- **Multiempresa aprobada en la constitución 1.5.0:** las fases 1–3 cubren organización, aislamiento y cerebro por organización. La fase 4 implementa varias líneas oficiales de WhatsApp por organización; antes de usarlas con clientes faltan la verificación de migración `0038` con PostgreSQL, los flujos E2E y una prueba con dos números. La fase 5 agrega operación y capacidad, pero su migración `0039` y sus pruebas también siguen pendientes. El superadmin crea organizaciones e invita a sus dueños, pero no obtiene acceso automático a sus chats.
 - **Solo WhatsApp Cloud API oficial.** Nada de Baileys ni sesiones web. Todo tráfico a Meta pasa por `src/lib/meta/client.ts`.
 - **Secretos cifrados en reposo** (AES-256-GCM, `src/lib/crypto/`); jamás al cliente ni a logs. Los tokens de WhatsApp y del proveedor de IA solo enseñan sus últimos 4.
 - **El token de WhatsApp nunca sale del CRM.** Un bot externo conversa a través de `/api/bot/*`, no con Meta.
@@ -26,7 +26,7 @@ de skills, scripts ni plugins de ningún asistente.
 | BD / ORM | PostgreSQL 16 + Drizzle ORM; migraciones SQL versionadas en `drizzle/`, aplicadas al arrancar el contenedor (`scripts/migrate.mjs`) |
 | Auth | Better Auth + plugin organization (`src/lib/auth/`); registro público cerrado por defecto. La organización inicial y el alta controlada por operador están implementadas; el dueño llega por invitación de un solo uso y establece su contraseña |
 | Validación | Zod en todo input externo (`parseBody` en `src/lib/api.ts`) |
-| Tiempo real | SSE en `GET /api/events` sobre un bus in-process (`src/server/events/bus.ts`); sin WebSockets ni colas: el trabajo en segundo plano corre dentro del proceso |
+| Tiempo real | SSE en `GET /api/events`; EventEmitter local más fanout Postgres `LISTEN/NOTIFY` (`src/server/events/bus.ts`). No es cola durable; el Laboratorio sigue in-process y el piloto soporta una sola réplica web |
 | UI | Tailwind CSS con tokens en `src/app/globals.css`, tema claro/oscuro, white-label por organización |
 | Pruebas | Vitest (`tests/unit/`) + guiones E2E (`tests/e2e/*.md`) conducidos por `scripts/e2e-*.mjs` (fetch y, algunos, Playwright) contra la app con mocks |
 | Imagen | Docker multi-stage standalone, healthcheck `/api/health`, publicada en `ghcr.io/kevinrivm/vocero-crm:X.Y.Z` por `.github/workflows/imagen.yml` |
@@ -95,7 +95,7 @@ Apagada, cada superficie responde 404 (no 403). El despliegue en producción est
 | `channels/` | Qué canales están encendidos y qué puede hacer cada uno (duración de la ventana, plantillas, longitud en bytes o caracteres, tope de mensajes desde el último entrante). 023 — el estado de cada canal para Ajustes → Estado | `enabled.ts`, `capabilities.ts`, `status.ts` |
 | `dispatch/` | 021 — Outbox del despacho en Postgres (036 — `despacharAlCerebro` en `encolar.ts` es la entrada desde la ingesta y respeta el interruptor del Agente): un despacho vivo por conversación (índice único parcial), lease, tres intentos, caída a humano; el worker en proceso y lo que la tarjeta enseña. 025 — cada despacho anota qué entrantes debe (`message_ids`). 075 — `despachoSuperado` (el 409 `dispatch_superado` de `/api/bot/messages`) y la red de seguridad: cada 60 s relanza dos veces lo entregado que nadie contestó y luego traspasa con `sin_respuesta` (nunca en pausa, fuera de ventana, con el agente apagado ni en `is_test`; un «gracias» no cuenta). 076 — `brains/atencion-humana.ts`: la nota `humanAttention` cuando una persona atendió y la IA todavía no contesta. 078 — `ventana.ts`: la espera antes de despachar la decide el último mensaje (`AGENT_COALESCE_LARGO_MS` para lo que deja la ráfaga abierta), y `encolar.ts` manda «escribiendo…» al encolar (`whatsapp/escribiendo.ts`, compartido con `/api/bot/typing`) | `outbox.ts`, `worker.ts`, `encolar.ts`, `estado.ts`, `red-de-seguridad.ts`, `cierres.ts` |
 | `dev/` | Estado en memoria de los mocks (wa, ai —personas y juez del Laboratorio—, zernio, zoom, google); solo con mocks activos | `wa-mock-state.ts`, `ai-mock.ts` |
-| `events/` | Bus in-process por organización que alimenta el SSE; publicar siempre tras el commit | `bus.ts` |
+| `events/` | Bus local por organización con fanout PostgreSQL entre procesos; al reconectar el listener o descartar un evento grande emite `connection.resync` | `bus.ts` |
 | `contacts-import.ts` (archivo) | 027 — Importar contactos en lote (re-ejecutable, sin crear conversación ni lead) y llevar la pausa del contacto a su conversación. La parte pura (leer el CSV, normalizar teléfonos) vive en `src/lib/contact-import.ts` y la usan el diálogo y la ruta | `src/server/contacts-import.ts` |
 | `inbox/` | Ingesta idempotente, identidad del contacto, envío con guardas, ventana de servicio (la duración es del canal), tope de mensajes del canal, estados monotónicos. 026 — eliminar una conversación (hilo o contacto): lo que las cascadas no hacen (adjuntos, ficha, cita por venir). 079 — `buscar-mensajes.ts`: buscar dentro de los mensajes (texto y pie de foto) para el buscador de la Bandeja. 076 — `reactivacion.ts`: la IA vuelve sola cuando el cliente escribe (N horas sin el equipo, o pausa con fecha vencida), `last_team_out_at` y la pausa con duración. 077 — `esperando.ts`: quién espera a una persona (la regla pura y su gemela SQL en la lista de conversaciones) | `ingest.ts`, `reactivacion.ts`, `esperando.ts`, `send.ts`, `identity.ts`, `webhook.ts`, `window.ts`, `outbound-cap.ts`, `eliminar.ts` |
 | `instagram/` | Adaptador del canal de Instagram (Meta o Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |
@@ -104,6 +104,7 @@ Apagada, cada superficie responde 404 (no 403). El despliegue en producción est
 | `messenger/` | Adaptador del canal de Messenger (Meta o Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |
 | `tiktok/` | 022 — Adaptador del canal de TikTok (solo Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |
 | `onboarding/` | Guía de inicio: perfil, IA, WhatsApp, «Conecta tu agente» (opcional: despacho configurado y `/health` sano; sin él, bandeja manual) y, con `AGENDA`, agenda; los pasos que ve el dueño y si la guía es la primera pantalla (`guideFirst`: una bandeja manual no se queda atrapada) | `status.ts`, `guide.ts`, `calendar-verifiers.ts` |
+| `operations/` | 085 — Presupuestos compartidos por tenant y snapshots agregados de actividad, colas, recursos y latencia; no guarda contenido ni errores crudos | `rate-limit.ts`, `metrics.ts`, `runtime.ts` |
 | `public-forms/` | 080 — Resolución por slug, alta/reutilización de contacto y lead, límites públicos y secreto webhook por organización (hash SHA-256) | `service.ts` |
 | `seed/` | Negocio demo idempotente «Ferretería El Martillo» | `demo.ts` |
 | `webhooks/` | 047 — Los webhooks de entrada guardados antes de procesarse: recibir (resolver organización, guardar, 503 si no se puede), procesar por fuente (WhatsApp, Instagram y Messenger de Meta, Zernio), reintentar con espera 30 s → 6 h y seis intentos, retomar al arrancar, contar para Ajustes y `/api/health`, y borrar a los 7 días (procesado) o 30 (agotado). Mismo patrón de reclamo que el outbox del despacho | `recibir.ts`, `eventos.ts`, `procesar.ts`, `organizacion.ts`, `worker.ts` |
@@ -162,6 +163,11 @@ La ráfaga del despacho es lo posterior al último saliente más lo que el despa
 - **Credenciales nuevas**: placeholder `REEMPLAZA_...` en `.env.example` con guía inline; en producción van en la plataforma (runtime, no build).
 
 ## Contratos públicos
+
+**Operación 085** — `GET /api/settings/operations` (owner/admin, métricas de su
+organización) y `GET /api/platform/operations` (superadmin, agregados por
+organización y salud de proceso/BD). No incluyen contenido, contactos ni
+errores crudos; contrato en `specs/085-operacion-y-capacidad/`.
 
 **`/api/bot/*`** — header `X-API-Key` (o `Authorization: Bearer`, lo que manda un SDK de OpenAI) igual a `BOT_API_KEY` (mínimo 16 caracteres; sin ella todo responde 401). 1200 llamadas por minuto autenticadas; 30 fallos por minuto por IP y luego 429. Los 409 vienen tipados: `ai_paused`, `window_closed`, `sandbox_violation`, `message_limit` (022: el canal no admite más mensajes hasta que el cliente escriba). Respeta `conversation.ai_enabled` y `handoff_at`. El contrato completo está en `docs/openapi.json` (servido en `GET /api/bot/openapi.json`).
 

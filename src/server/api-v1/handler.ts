@@ -3,6 +3,7 @@ import { apiError } from "@/lib/api";
 import type { SessionContext } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { consumeTenantBudget } from "@/server/operations/rate-limit";
 import { resolveInstanceOrg } from "@/server/bot/auth";
 import { accesoPorValor, registrarUsoGrant } from "@/server/oauth/servidor";
 import { rolPuede, rolVigente, type Capacidad } from "./acceso";
@@ -157,9 +158,9 @@ async function registrarUso(llave: Llave) {
     .catch((err) => console.error("[api-v1] no se pudo registrar el uso:", err));
 }
 
-export function limitado(): Response {
+export function limitado(retryAfterSeconds = 60): Response {
   const res = apiError(429, "rate_limited", "Demasiadas peticiones con esta llave; espera un minuto");
-  res.headers.set("Retry-After", "60");
+  res.headers.set("Retry-After", String(Math.max(1, retryAfterSeconds)));
   return res;
 }
 
@@ -190,6 +191,23 @@ export function withApiKey<Args extends unknown[]>(
     if (requerido === "send") {
       const envios = checkRateLimit(`api_v1_send:${llave.id}`, { windowMs: 60_000, max: LIMITE_ENVIOS_POR_MINUTO });
       if (!envios.allowed) return limitado();
+    }
+
+    try {
+      const compartido = await consumeTenantBudget(ctx.organizationId, "api_v1", {
+        windowMs: 60_000,
+        max: LIMITE_POR_MINUTO,
+      });
+      if (!compartido.allowed) return limitado(compartido.retryAfterSeconds);
+      if (requerido === "send") {
+        const enviosCompartidos = await consumeTenantBudget(ctx.organizationId, "api_v1_send", {
+          windowMs: 60_000,
+          max: LIMITE_ENVIOS_POR_MINUTO,
+        });
+        if (!enviosCompartidos.allowed) return limitado(enviosCompartidos.retryAfterSeconds);
+      }
+    } catch {
+      return apiError(503, "rate_limit_unavailable", "No se pudo validar el límite de solicitudes");
     }
 
     let res: Response;

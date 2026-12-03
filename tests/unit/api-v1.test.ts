@@ -28,6 +28,9 @@ vi.mock("@/lib/rate-limit", () => ({
   checkRateLimit: () => ({ allowed: st.limite, remaining: 0 }),
   clientIp: () => "1.2.3.4",
 }));
+vi.mock("@/server/operations/rate-limit", () => ({
+  consumeTenantBudget: async () => ({ allowed: true, remaining: 119, retryAfterSeconds: 0 }),
+}));
 vi.mock("@/server/oauth/servidor", () => ({ accesoPorValor: async () => null, registrarUsoGrant: async () => {} }));
 vi.mock("@/lib/db", () => {
   const update = () => ({

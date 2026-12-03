@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { consumeTenantBudget } from "@/server/operations/rate-limit";
 import { GUIA_DEL_PAR } from "@/server/onboarding/guide";
 import { MAX_HISTORIAL, MAX_TEXTO, MAX_TURNOS, simular } from "@/server/lab/simular";
 import { conSesion } from "./compartido";
@@ -49,6 +50,24 @@ export const POST = conSesion(async (session, req: Request) => {
       `Máximo ${SIMULACIONES_POR_MINUTO} simulaciones por minuto por negocio; espera un minuto`
     );
     res.headers.set("Retry-After", "60");
+    return res;
+  }
+  let limiteCompartido;
+  try {
+    limiteCompartido = await consumeTenantBudget(session.organizationId, "agent_simulate", {
+      windowMs: 60_000,
+      max: SIMULACIONES_POR_MINUTO,
+    });
+  } catch {
+    return apiError(503, "rate_limit_unavailable", "No se pudo validar el límite de simulaciones");
+  }
+  if (!limiteCompartido.allowed) {
+    const res = apiError(
+      429,
+      "rate_limited",
+      `Máximo ${SIMULACIONES_POR_MINUTO} simulaciones por minuto por negocio; espera un momento`
+    );
+    res.headers.set("Retry-After", String(limiteCompartido.retryAfterSeconds));
     return res;
   }
   if (enCurso.has(session.organizationId)) {

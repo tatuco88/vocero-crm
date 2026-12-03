@@ -300,7 +300,6 @@ export async function tomarPendientes(
             .where(
               and(
                 eq(schema.organization.id, schema.dispatch.organizationId),
-              eq(schema.organization.slug, "principal"),
                 eq(schema.organization.status, "active")
               )
             )

@@ -3,6 +3,7 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { apiError } from "@/lib/api";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { consumeTenantBudget } from "@/server/operations/rate-limit";
 import { markBotSeen } from "@/server/bot/status";
 import { organizacionPorLlaveCerebro } from "@/server/brains/connection";
 import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
@@ -42,8 +43,17 @@ export function withBotAuth<Args extends unknown[]>(
     // «Quién responde»: se marca tras autenticar, antes del presupuesto. Un
     // cerebro frenado por 429 sigue siendo el que contesta esa organización.
     markBotSeen(organizationId);
-    const limit = checkRateLimit(`bot-api:${organizationId}`, BOT_API_BUDGET);
-    if (!limit.allowed) return apiError(429, "rate_limited", "Demasiadas solicitudes");
+    let limit;
+    try {
+      limit = await consumeTenantBudget(organizationId, "bot_api", BOT_API_BUDGET);
+    } catch {
+      return apiError(503, "rate_limit_unavailable", "No se pudo validar el límite de solicitudes");
+    }
+    if (!limit.allowed) {
+      const response = apiError(429, "rate_limited", "Demasiadas solicitudes");
+      response.headers.set("Retry-After", String(limit.retryAfterSeconds));
+      return response;
+    }
     return handler(req, organizationId, ...args);
   };
 }

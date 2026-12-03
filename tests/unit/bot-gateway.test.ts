@@ -5,8 +5,25 @@ import { toHandoffReason } from "@/server/bot/handoff";
 import { resetRateLimit } from "@/lib/rate-limit";
 
 const claves = vi.hoisted(() => new Map<string, string>());
+const presupuestos = vi.hoisted(() => new Map<string, number>());
 vi.mock("@/server/brains/connection", () => ({
   organizacionPorLlaveCerebro: async (key: string) => claves.get(key) ?? null,
+}));
+vi.mock("@/server/operations/rate-limit", () => ({
+  consumeTenantBudget: async (
+    organizationId: string,
+    scope: string,
+    opts: { max: number }
+  ) => {
+    const key = `${organizationId}:${scope}`;
+    const count = (presupuestos.get(key) ?? 0) + 1;
+    presupuestos.set(key, count);
+    return {
+      allowed: count <= opts.max,
+      remaining: Math.max(0, opts.max - count),
+      retryAfterSeconds: count <= opts.max ? 0 : 1,
+    };
+  },
 }));
 
 /** La puerta de toda la superficie `/api/bot/*`. */
@@ -25,6 +42,7 @@ function reqWith(key?: string): Request {
 describe("withBotAuth", () => {
   beforeEach(() => {
     claves.clear();
+    presupuestos.clear();
     claves.set(KEY, "org_1");
     resetRateLimit();
   });
@@ -71,6 +89,7 @@ describe("withBotAuth: límites por organización y por IP", () => {
 
   beforeEach(() => {
     claves.clear();
+    presupuestos.clear();
     claves.set(KEY, "org_1");
     resetRateLimit();
   });

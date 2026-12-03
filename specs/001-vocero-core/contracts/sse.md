@@ -19,6 +19,8 @@ Connection: keep-alive
   - `message.status` — `{ conversationId, messageId, status }`
   - `conversation.updated` — `{ conversation: {...} }` (handoff, unread, last_message_at)
   - `lab.run` — `{ runId, status, progress: {done, total}, score? }`
+  - **085** `connection.resync` — `{ reason: "listener_reconnected" | "event_too_large" }`;
+    el cliente hace catch-up de la bandeja y el hilo abierto.
   - **050** `note.new` — `{ conversationId, note: NotaDto }`: una nota interna nueva
     (la escribe el equipo; el cliente nunca la ve). El campo `note.puedeBorrar` viene
     calculado para el autor: quien la recibe relee `GET /api/conversations/{id}/notes`.
@@ -27,5 +29,7 @@ Connection: keep-alive
   `last_message_at`) al reconectar; el servidor NO garantiza replay — el cliente hace
   refetch de conversaciones/mensajes con `since=<timestamp>` al evento `open` tras una
   reconexión. EventSource reconecta solo (retry por defecto).
-- **Bus interno**: EventEmitter in-process por organización (`server/events`); publicar
-  tras commit de BD.
+- **Bus interno**: EventEmitter por organización para entrega local, con fanout
+  entre procesos mediante PostgreSQL `LISTEN/NOTIFY` (`server/events`); publicar
+  tras commit de BD. No es una cola durable: al volver a escuchar, el proceso
+  manda `connection.resync` a sus streams activos.
