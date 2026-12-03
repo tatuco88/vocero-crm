@@ -18,8 +18,18 @@ reales todavía no debe comenzar**.
 - [ ] El despliegue tiene una réplica web y hay acceso a `/api/health` y a los
   endpoints de operación.
 
-Si una casilla falla, se detiene aquí. El puerto PostgreSQL local no estaba
-activo al preparar esta guía; por eso la puerta sigue abierta.
+**Verificación local (2026-12-03):** Laragon respondió en `localhost:5432` y
+reportó PostgreSQL 18.4. Las migraciones `0038` y `0039` pasaron en una base
+vacía y al actualizar fixtures sintéticos desde la fase 3; se comprobaron IDs
+preservados, backfill de línea y cuenta de plantilla, y unicidad por línea.
+Typecheck, lint, build y Vitest pasaron (146 archivos, 1.738 pruebas). La suite
+necesitó permiso para loopback porque dos archivos levantan servidores HTTP
+locales. Esto no cierra la puerta: falta repetir las migraciones con
+PostgreSQL 16, completar los E2E e interacciones multi-proceso de fases 4/5,
+y probar copia y restauración antes de cualquier migración productiva.
+
+Si una casilla falla, se detiene aquí. No se inicia el piloto con clientes
+reales hasta cerrar las comprobaciones pendientes.
 
 ## 1. Actualizar la organización existente
 
