@@ -57,7 +57,10 @@ export const GET = conSesion(async (session, req: Request) => {
     .from(schema.lead)
     .innerJoin(
       schema.pipelineStage,
-      eq(schema.pipelineStage.id, schema.lead.stageId)
+      and(
+        eq(schema.pipelineStage.id, schema.lead.stageId),
+        eq(schema.pipelineStage.organizationId, schema.lead.organizationId)
+      )
     )
     .where(scoped(schema.lead.organizationId, session.organizationId));
   const stageByContact = new Map(
@@ -176,6 +179,26 @@ export const POST = conSesion(async (session, req: Request) => {
   if (!body.ok) return body.response;
 
   const db = getDb();
+  if (body.data.stageId) {
+    const [stage] = await db
+      .select({ id: schema.pipelineStage.id })
+      .from(schema.pipelineStage)
+      .where(
+        scoped(
+          schema.pipelineStage.organizationId,
+          session.organizationId,
+          eq(schema.pipelineStage.id, body.data.stageId)
+        )
+      )
+      .limit(1);
+    if (!stage) {
+      return apiError(
+        422,
+        "no_stage",
+        "La etapa seleccionada no pertenece a esta organización"
+      );
+    }
+  }
   // 003: la identidad WhatsApp se deriva del teléfono normalizado.
   const phone = normalizeMx(body.data.phone);
   const inserted = await db

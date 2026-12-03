@@ -8,11 +8,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * se pudo ni guardar se responde 503 para que la fuente reintente.
  */
 
-const { after, guardarEvento, resolverOrganizacion, procesarFuente, procesarEvento } =
+const {
+  after,
+  guardarEvento,
+  resolverOrganizacion,
+  resolverOrganizaciones,
+  procesarFuente,
+  procesarEvento,
+} =
   vi.hoisted(() => ({
     after: vi.fn(),
     guardarEvento: vi.fn(),
     resolverOrganizacion: vi.fn(),
+    resolverOrganizaciones: vi.fn(),
     procesarFuente: vi.fn(),
     procesarEvento: vi.fn(),
   }));
@@ -25,6 +33,7 @@ vi.mock("@/server/webhooks/eventos", async (orig) => ({
 vi.mock("@/server/webhooks/organizacion", async (orig) => ({
   ...(await orig<typeof import("@/server/webhooks/organizacion")>()),
   resolverOrganizacion,
+  resolverOrganizaciones,
 }));
 vi.mock("@/server/webhooks/procesar", () => ({ procesarFuente }));
 vi.mock("@/server/webhooks/worker", () => ({ procesarEvento }));
@@ -34,6 +43,7 @@ import {
   MAX_INTENTOS,
   esperaDeReintento,
   huellaDe,
+  huellaDeOrganizacion,
   resumenDeError,
 } from "@/server/webhooks/eventos";
 import { recibirEvento } from "@/server/webhooks/recibir";
@@ -65,6 +75,13 @@ describe("huella del cuerpo", () => {
     expect(huellaDe(a)).toBe(huellaDe(a));
     expect(huellaDe(a)).toMatch(/^[0-9a-f]{64}$/);
     expect(huellaDe(a)).not.toBe(huellaDe('{"entry":[{"id":"2"}]}'));
+  });
+
+  it("separa una misma entrega por organización y fuente", () => {
+    expect(huellaDeOrganizacion("org_a", "whatsapp", "{}"))
+      .not.toBe(huellaDeOrganizacion("org_b", "whatsapp", "{}"));
+    expect(huellaDeOrganizacion("org_a", "whatsapp", "{}"))
+      .not.toBe(huellaDeOrganizacion("org_a", "meta_instagram", "{}"));
   });
 });
 
@@ -111,11 +128,58 @@ describe("a qué organización va cada evento", () => {
     expect(await real("zernio", { account: { id: "acc" } }, b)).toBe("org_z");
     expect(await real("meta_instagram", { entry: [{ id: "otro" }] }, b)).toBeNull();
   });
+
+  it("separa un lote de WhatsApp mixto y guarda cada cambio solo bajo su cuenta", async () => {
+    const { resolverOrganizaciones: real } = await vi.importActual<
+      typeof import("@/server/webhooks/organizacion")
+    >("@/server/webhooks/organizacion");
+    const mixed = {
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: "WABA",
+          changes: [
+            { field: "messages", value: { metadata: { phone_number_id: "PNID" }, messages: [{ id: "m-a" }] } },
+            { field: "messages", value: { metadata: { phone_number_id: "PNID-B" }, messages: [{ id: "m-b" }] } },
+          ],
+        },
+      ],
+    };
+    const busquedas = {
+      ...b,
+      porPhoneNumberId: async (id: string) =>
+        id === "PNID" ? { organizationId: "org_a" } : id === "PNID-B" ? { organizationId: "org_b" } : null,
+    };
+    const partes = await real("whatsapp", mixed, JSON.stringify(mixed), busquedas);
+    expect(partes.map((p) => p.organizationId)).toEqual(["org_a", "org_b"]);
+    expect(partes[0]?.payload).toMatchObject({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "PNID" } } }] }] });
+    expect(partes[1]?.payload).toMatchObject({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "PNID-B" } } }] }] });
+    expect(partes[0]?.rawBody).not.toContain("PNID-B");
+    expect(partes[1]?.rawBody).not.toContain('"PNID"');
+  });
+
+  it("separa entradas de Instagram pertenecientes a organizaciones distintas", async () => {
+    const { resolverOrganizaciones: real } = await vi.importActual<
+      typeof import("@/server/webhooks/organizacion")
+    >("@/server/webhooks/organizacion");
+    const payload = { object: "instagram", entry: [{ id: "IG1" }, { id: "IG2" }] };
+    const busquedas = {
+      ...b,
+      porIgUserId: async (id: string) =>
+        id === "IG1" ? { organizationId: "org_a" } : id === "IG2" ? { organizationId: "org_b" } : null,
+    };
+    const partes = await real("meta_instagram", payload, JSON.stringify(payload), busquedas);
+    expect(partes.map((p) => p.organizationId)).toEqual(["org_a", "org_b"]);
+    expect(partes[0]?.payload).toMatchObject({ entry: [{ id: "IG1" }] });
+    expect(partes[1]?.payload).toMatchObject({ entry: [{ id: "IG2" }] });
+  });
 });
 
 describe("recibirEvento: lo que hace la ruta tras validar", () => {
   it("guarda, responde 200 y procesa fuera de la ruta", async () => {
-    resolverOrganizacion.mockResolvedValue("org_a");
+    resolverOrganizaciones.mockResolvedValue([
+      { organizationId: "org_a", payload: { entry: [] }, rawBody: "{}" },
+    ]);
     guardarEvento.mockResolvedValue({ id: "whe_1", nuevo: true });
     const res = await recibirEvento("whatsapp", { entry: [] }, "{}", "webhook");
     expect(res.status).toBe(200);
@@ -128,7 +192,9 @@ describe("recibirEvento: lo que hace la ruta tras validar", () => {
   });
 
   it("si no se pudo guardar, 503 y no procesa nada: reintenta quien mandó", async () => {
-    resolverOrganizacion.mockResolvedValue("org_a");
+    resolverOrganizaciones.mockResolvedValue([
+      { organizationId: "org_a", payload: {}, rawBody: "{}" },
+    ]);
     guardarEvento.mockRejectedValue(new Error("ECONNREFUSED"));
     const res = await recibirEvento("whatsapp", {}, "{}", "webhook");
     expect(res.status).toBe(503);
@@ -136,12 +202,14 @@ describe("recibirEvento: lo que hace la ruta tras validar", () => {
   });
 
   it("si resolver la organización falla (base caída), también 503", async () => {
-    resolverOrganizacion.mockRejectedValue(new Error("ECONNREFUSED"));
+    resolverOrganizaciones.mockRejectedValue(new Error("ECONNREFUSED"));
     expect((await recibirEvento("zernio", {}, "{}", "tiktok")).status).toBe(503);
   });
 
   it("la misma entrega dos veces no se procesa dos veces", async () => {
-    resolverOrganizacion.mockResolvedValue("org_a");
+    resolverOrganizaciones.mockResolvedValue([
+      { organizationId: "org_a", payload: {}, rawBody: "{}" },
+    ]);
     guardarEvento.mockResolvedValue({ id: "whe_1", nuevo: false });
     const res = await recibirEvento("whatsapp", {}, "{}", "webhook");
     expect(res.status).toBe(200);
@@ -149,12 +217,29 @@ describe("recibirEvento: lo que hace la ruta tras validar", () => {
   });
 
   it("sin organización no se guarda: se procesa como antes (la ingesta lo descarta con su aviso)", async () => {
-    resolverOrganizacion.mockResolvedValue(null);
+    resolverOrganizaciones.mockResolvedValue([]);
     const res = await recibirEvento("meta_instagram", { entry: [] }, "{}", "ig");
     expect(res.status).toBe(200);
     expect(guardarEvento).not.toHaveBeenCalled();
     await after.mock.calls[0]![0]();
     expect(procesarFuente).toHaveBeenCalledWith("meta_instagram", { entry: [] });
+  });
+
+  it("guarda y despacha las partes nuevas de un webhook mixto por separado", async () => {
+    resolverOrganizaciones.mockResolvedValue([
+      { organizationId: "org_a", payload: { entry: [{ id: "a" }] }, rawBody: "{a}" },
+      { organizationId: "org_b", payload: { entry: [{ id: "b" }] }, rawBody: "{b}" },
+    ]);
+    guardarEvento
+      .mockResolvedValueOnce({ id: "whe_a", nuevo: true })
+      .mockResolvedValueOnce({ id: "whe_b", nuevo: true });
+    const res = await recibirEvento("whatsapp", { entry: [] }, "{}", "webhook");
+    expect(res.status).toBe(200);
+    expect(guardarEvento).toHaveBeenCalledTimes(2);
+    expect(after).toHaveBeenCalledTimes(1);
+    await after.mock.calls[0]![0]();
+    expect(procesarEvento).toHaveBeenNthCalledWith(1, "whe_a");
+    expect(procesarEvento).toHaveBeenNthCalledWith(2, "whe_b");
   });
 });
 

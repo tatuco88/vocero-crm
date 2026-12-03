@@ -45,6 +45,15 @@ export function huellaDe(rawBody: string): string {
   return createHash("sha256").update(rawBody, "utf8").digest("hex");
 }
 
+/** Huella idempotente y separada por organización y fuente. */
+export function huellaDeOrganizacion(
+  organizationId: string,
+  fuente: FuenteWebhook,
+  rawBody: string
+): string {
+  return huellaDe(`${organizationId}\0${fuente}\0${huellaDe(rawBody)}`);
+}
+
 /** Pura: lo que se guarda de un error. Nunca el cuerpo: solo el mensaje, recortado. */
 export function resumenDeError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
@@ -64,7 +73,26 @@ export async function guardarEvento(params: {
   rawBody: string;
 }): Promise<{ id: string; nuevo: boolean }> {
   const db = getDb();
-  const huella = huellaDe(params.rawBody);
+  const huellaAnterior = huellaDe(params.rawBody);
+  const huella = huellaDeOrganizacion(
+    params.organizationId,
+    params.fuente,
+    params.rawBody
+  );
+  // Compatibilidad con filas creadas antes de separar huellas por tenant.
+  const [anterior] = await db
+    .select({ id: schema.webhookEvent.id })
+    .from(schema.webhookEvent)
+    .where(
+      scoped(
+        schema.webhookEvent.organizationId,
+        params.organizationId,
+        eq(schema.webhookEvent.huella, huellaAnterior)
+      )
+    )
+    .limit(1);
+  if (anterior) return { id: anterior.id, nuevo: false };
+
   const id = newId("webhookEvent");
   const [nueva] = await db
     .insert(schema.webhookEvent)
@@ -81,7 +109,13 @@ export async function guardarEvento(params: {
   const [existente] = await db
     .select({ id: schema.webhookEvent.id })
     .from(schema.webhookEvent)
-    .where(eq(schema.webhookEvent.huella, huella))
+    .where(
+      scoped(
+        schema.webhookEvent.organizationId,
+        params.organizationId,
+        eq(schema.webhookEvent.huella, huella)
+      )
+    )
     .limit(1);
   return { id: existente?.id ?? id, nuevo: false };
 }
@@ -188,6 +222,7 @@ async function reclamar(fila: FilaEvento, ahora: Date): Promise<FilaEvento | nul
     .where(
       and(
         eq(schema.webhookEvent.id, fila.id),
+        eq(schema.webhookEvent.organizationId, fila.organizationId),
         eq(schema.webhookEvent.status, fila.status),
         eq(schema.webhookEvent.attempts, fila.attempts),
         disponible
@@ -201,6 +236,7 @@ async function reclamar(fila: FilaEvento, ahora: Date): Promise<FilaEvento | nul
 function propietario(fila: FilaEvento) {
   return and(
     eq(schema.webhookEvent.id, fila.id),
+    eq(schema.webhookEvent.organizationId, fila.organizationId),
     eq(schema.webhookEvent.status, "en_proceso"),
     eq(schema.webhookEvent.attempts, fila.attempts)
   );

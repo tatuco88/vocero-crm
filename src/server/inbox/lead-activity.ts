@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { scoped } from "@/lib/db/tenant";
 import { newId } from "@/lib/db/ids";
 import { recordLeadCreated } from "@/server/leads/stage-history";
 import type { StageChangeSource } from "@/lib/types";
@@ -19,14 +20,26 @@ export async function onLeadActivity(
   const existing = await db
     .select({ id: schema.lead.id })
     .from(schema.lead)
-    .where(eq(schema.lead.contactId, contactId))
+    .where(
+      scoped(
+        schema.lead.organizationId,
+        organizationId,
+        eq(schema.lead.contactId, contactId)
+      )
+    )
     .limit(1);
 
   if (existing[0]) {
     await db
       .update(schema.lead)
       .set({ lastActivityAt: at, updatedAt: new Date() })
-      .where(eq(schema.lead.id, existing[0].id));
+      .where(
+        scoped(
+          schema.lead.organizationId,
+          organizationId,
+          eq(schema.lead.id, existing[0].id)
+        )
+      );
     return;
   }
 
@@ -55,6 +68,19 @@ export async function createLeadForContact(input: {
 }): Promise<{ id: string; stageId: string } | null> {
   const db = getDb();
 
+  const [contact] = await db
+    .select({ id: schema.contact.id })
+    .from(schema.contact)
+    .where(
+      scoped(
+        schema.contact.organizationId,
+        input.organizationId,
+        eq(schema.contact.id, input.contactId)
+      )
+    )
+    .limit(1);
+  if (!contact) return null;
+
   let stageId = input.stageId;
   if (!stageId) {
     const firstStage = await db
@@ -70,6 +96,19 @@ export async function createLeadForContact(input: {
       .limit(1);
     if (!firstStage[0]) return null;
     stageId = firstStage[0].id;
+  } else {
+    const [stage] = await db
+      .select({ id: schema.pipelineStage.id })
+      .from(schema.pipelineStage)
+      .where(
+        scoped(
+          schema.pipelineStage.organizationId,
+          input.organizationId,
+          eq(schema.pipelineStage.id, stageId)
+        )
+      )
+      .limit(1);
+    if (!stage) return null;
   }
 
   const maxPos = await db

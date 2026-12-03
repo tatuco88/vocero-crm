@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import type { WebhookMessage } from "@/server/inbox/webhook";
@@ -65,7 +65,10 @@ export async function resolverCitas(
     .from(schema.message)
     .leftJoin(
       schema.mediaAsset,
-      eq(schema.message.mediaAssetId, schema.mediaAsset.id)
+      and(
+        eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+        eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+      )
     )
     .where(
       scoped(

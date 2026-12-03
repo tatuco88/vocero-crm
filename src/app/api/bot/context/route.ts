@@ -64,7 +64,10 @@ export async function GET(req: Request) {
       .from(schema.conversation)
       .innerJoin(
         schema.contact,
-        eq(schema.conversation.contactId, schema.contact.id)
+        and(
+          eq(schema.conversation.contactId, schema.contact.id),
+          eq(schema.conversation.organizationId, schema.contact.organizationId)
+        )
       )
       .where(
         and(
@@ -108,7 +111,10 @@ export async function GET(req: Request) {
       .from(schema.lead)
       .innerJoin(
         schema.pipelineStage,
-        eq(schema.lead.stageId, schema.pipelineStage.id)
+        and(
+          eq(schema.lead.stageId, schema.pipelineStage.id),
+          eq(schema.lead.organizationId, schema.pipelineStage.organizationId)
+        )
       )
       .where(
         and(

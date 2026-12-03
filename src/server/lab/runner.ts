@@ -118,7 +118,13 @@ async function runAllCases(
   const cases = await db
     .select()
     .from(schema.agentTestCase)
-    .where(eq(schema.agentTestCase.runId, runId))
+    .where(
+      scoped(
+        schema.agentTestCase.organizationId,
+        organizationId,
+        eq(schema.agentTestCase.runId, runId)
+      )
+    )
     .orderBy(asc(schema.agentTestCase.createdAt));
 
   const kbEntries = await db
@@ -156,7 +162,13 @@ async function runAllCases(
     await db
       .update(schema.agentTestCase)
       .set({ status: "running" })
-      .where(eq(schema.agentTestCase.id, testCase.id));
+      .where(
+        scoped(
+          schema.agentTestCase.organizationId,
+          organizationId,
+          eq(schema.agentTestCase.id, testCase.id)
+        )
+      );
 
     const { transcript, conversationId, falla } = await runConversation(
       organizationId,
@@ -170,7 +182,13 @@ async function runAllCases(
       await db
         .update(schema.agentTestCase)
         .set({ conversationId, transcript, status: "agent_failed" })
-        .where(eq(schema.agentTestCase.id, testCase.id));
+        .where(
+          scoped(
+            schema.agentTestCase.organizationId,
+            organizationId,
+            eq(schema.agentTestCase.id, testCase.id)
+          )
+        );
       done += 1;
       publishProgress(organizationId, runId, "running", done, total);
       continue;
@@ -193,7 +211,13 @@ async function runAllCases(
         veredicto: outcome.status === "done" ? outcome.verdict.veredicto : null,
         hallazgos: outcome.status === "done" ? outcome.verdict.hallazgos : null,
       })
-      .where(eq(schema.agentTestCase.id, testCase.id));
+      .where(
+        scoped(
+          schema.agentTestCase.organizationId,
+          organizationId,
+          eq(schema.agentTestCase.id, testCase.id)
+        )
+      );
 
     done += 1;
     publishProgress(organizationId, runId, "running", done, total);
@@ -205,7 +229,13 @@ async function runAllCases(
       veredicto: schema.agentTestCase.veredicto,
     })
     .from(schema.agentTestCase)
-    .where(eq(schema.agentTestCase.runId, runId));
+    .where(
+      scoped(
+        schema.agentTestCase.organizationId,
+        organizationId,
+        eq(schema.agentTestCase.runId, runId)
+      )
+    );
   const score = computeScore(finalCases);
 
   if (fallas.length === total) {
@@ -222,7 +252,13 @@ async function runAllCases(
       error: fallas.length ? fallas.join(" · ") : null,
       finishedAt: new Date(),
     })
-    .where(eq(schema.agentTestRun.id, runId));
+    .where(
+      scoped(
+        schema.agentTestRun.organizationId,
+        organizationId,
+        eq(schema.agentTestRun.id, runId)
+      )
+    );
   publishProgress(organizationId, runId, "done", done, total, score);
 }
 
@@ -267,7 +303,13 @@ async function runConversation(
     await db
       .update(schema.conversation)
       .set({ lastInboundAt: now, lastMessageAt: now, updatedAt: now })
-      .where(eq(schema.conversation.id, convId));
+      .where(
+        scoped(
+          schema.conversation.organizationId,
+          organizationId,
+          eq(schema.conversation.id, convId)
+        )
+      );
 
     // Turno REAL del cerebro, secuencial y sin debounce (FR-030, 033).
     falla = await turnoPorDespacho(organizationId, convId, messageId, now);
@@ -276,7 +318,13 @@ async function runConversation(
     const convRows = await db
       .select({ handoffAt: schema.conversation.handoffAt })
       .from(schema.conversation)
-      .where(eq(schema.conversation.id, convId))
+      .where(
+        scoped(
+          schema.conversation.organizationId,
+          organizationId,
+          eq(schema.conversation.id, convId)
+        )
+      )
       .limit(1);
     if (convRows[0]?.handoffAt) break; // primer handoff → fin del guion
   }
@@ -298,7 +346,13 @@ async function runConversation(
       handoffReason: schema.conversation.handoffReason,
     })
     .from(schema.conversation)
-    .where(eq(schema.conversation.id, convId))
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, convId)
+      )
+    )
     .limit(1);
   const traspaso = final?.handoffAt
     ? [
@@ -357,7 +411,13 @@ export async function turnoPorDespacho(
     const [conv] = await db
       .select({ handoffAt: schema.conversation.handoffAt })
       .from(schema.conversation)
-      .where(eq(schema.conversation.id, conversationId))
+      .where(
+        scoped(
+          schema.conversation.organizationId,
+          organizationId,
+          eq(schema.conversation.id, conversationId)
+        )
+      )
       .limit(1);
     const [respuesta] = await db
       .select({ id: schema.message.id })
@@ -386,7 +446,13 @@ export async function turnoPorDespacho(
         lastError: schema.dispatch.lastError,
       })
       .from(schema.dispatch)
-      .where(eq(schema.dispatch.conversationId, conversationId))
+      .where(
+        scoped(
+          schema.dispatch.organizationId,
+          organizationId,
+          eq(schema.dispatch.conversationId, conversationId)
+        )
+      )
       .orderBy(desc(schema.dispatch.createdAt))
       .limit(1);
     if (despacho?.status === "caducado_a_humano") {
@@ -477,7 +543,13 @@ export async function olvidar(
     const [contacto] = await db
       .select({ waIdentity: schema.contact.waIdentity })
       .from(schema.contact)
-      .where(eq(schema.contact.id, contactId))
+      .where(
+        scoped(
+          schema.contact.organizationId,
+          organizationId,
+          eq(schema.contact.id, contactId)
+        )
+      )
       .limit(1);
     if (!org || !contacto) return;
     await avisarOlvido(
@@ -546,7 +618,13 @@ async function failRun(
   await db
     .update(schema.agentTestRun)
     .set({ status: "failed", error, finishedAt: new Date() })
-    .where(eq(schema.agentTestRun.id, runId));
+    .where(
+      scoped(
+        schema.agentTestRun.organizationId,
+        organizationId,
+        eq(schema.agentTestRun.id, runId)
+      )
+    );
   publishProgress(organizationId, runId, "failed", 0, PERSONAS.length);
 }
 

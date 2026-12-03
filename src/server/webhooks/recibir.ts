@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { guardarEvento, type FuenteWebhook } from "./eventos";
-import { resolverOrganizacion } from "./organizacion";
+import { resolverOrganizaciones } from "./organizacion";
 import { procesarFuente } from "./procesar";
 import { procesarEvento } from "./worker";
 
@@ -22,11 +22,10 @@ export async function recibirEvento(
   rawBody: string,
   etiqueta: string
 ): Promise<Response> {
-  let organizationId: string | null;
-  let evento: { id: string; nuevo: boolean };
+  let eventos: { id: string; nuevo: boolean }[];
   try {
-    organizationId = await resolverOrganizacion(fuente, payload);
-    if (!organizationId) {
+    const partes = await resolverOrganizaciones(fuente, payload, rawBody);
+    if (partes.length === 0) {
       after(async () => {
         try {
           await procesarFuente(fuente, payload);
@@ -36,7 +35,17 @@ export async function recibirEvento(
       });
       return Response.json({ received: true });
     }
-    evento = await guardarEvento({ organizationId, fuente, payload, rawBody });
+    eventos = [];
+    for (const parte of partes) {
+      eventos.push(
+        await guardarEvento({
+          organizationId: parte.organizationId,
+          fuente,
+          payload: parte.payload,
+          rawBody: parte.rawBody,
+        })
+      );
+    }
   } catch (err) {
     console.error(
       `[${etiqueta}] no se pudo guardar el evento; se responde 503 para que la fuente reintente:`,
@@ -46,7 +55,12 @@ export async function recibirEvento(
   }
 
   // Una entrega repetida ya está guardada: la procesa (o la procesó) su fila.
-  if (evento.nuevo) after(() => procesarEvento(evento.id));
+  const nuevos = eventos.filter((evento) => evento.nuevo);
+  if (nuevos.length > 0) {
+    after(async () => {
+      for (const evento of nuevos) await procesarEvento(evento.id);
+    });
+  }
   return Response.json({ received: true });
 }
 

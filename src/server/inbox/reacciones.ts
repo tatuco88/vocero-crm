@@ -83,8 +83,20 @@ export async function reaccionesDe(
       contacto: schema.contact.name,
     })
     .from(schema.messageReaction)
-    .innerJoin(schema.conversation, eq(schema.conversation.id, schema.messageReaction.conversationId))
-    .innerJoin(schema.contact, eq(schema.contact.id, schema.conversation.contactId))
+    .innerJoin(
+      schema.conversation,
+      and(
+        eq(schema.conversation.id, schema.messageReaction.conversationId),
+        eq(schema.conversation.organizationId, schema.messageReaction.organizationId)
+      )
+    )
+    .innerJoin(
+      schema.contact,
+      and(
+        eq(schema.contact.id, schema.conversation.contactId),
+        eq(schema.contact.organizationId, schema.conversation.organizationId)
+      )
+    )
     .leftJoin(schema.user, eq(schema.user.id, schema.messageReaction.userId))
     .where(
       scoped(
@@ -162,8 +174,20 @@ async function mensajePorIdPlataforma(
   const [fila] = await getDb()
     .select({ message: schema.message, conversation: schema.conversation, contact: schema.contact })
     .from(schema.message)
-    .innerJoin(schema.conversation, eq(schema.conversation.id, schema.message.conversationId))
-    .innerJoin(schema.contact, eq(schema.contact.id, schema.conversation.contactId))
+    .innerJoin(
+      schema.conversation,
+      and(
+        eq(schema.conversation.id, schema.message.conversationId),
+        eq(schema.conversation.organizationId, schema.message.organizationId)
+      )
+    )
+    .innerJoin(
+      schema.contact,
+      and(
+        eq(schema.contact.id, schema.conversation.contactId),
+        eq(schema.contact.organizationId, schema.conversation.organizationId)
+      )
+    )
     .where(
       and(
         eq(schema.message.organizationId, organizationId),
@@ -278,8 +302,20 @@ export async function reaccionar(input: {
   const [fila] = await getDb()
     .select({ message: schema.message, conversation: schema.conversation, contact: schema.contact })
     .from(schema.message)
-    .innerJoin(schema.conversation, eq(schema.conversation.id, schema.message.conversationId))
-    .innerJoin(schema.contact, eq(schema.contact.id, schema.conversation.contactId))
+    .innerJoin(
+      schema.conversation,
+      and(
+        eq(schema.conversation.id, schema.message.conversationId),
+        eq(schema.conversation.organizationId, schema.message.organizationId)
+      )
+    )
+    .innerJoin(
+      schema.contact,
+      and(
+        eq(schema.contact.id, schema.conversation.contactId),
+        eq(schema.contact.organizationId, schema.conversation.organizationId)
+      )
+    )
     .where(
       scoped(
         schema.message.organizationId,

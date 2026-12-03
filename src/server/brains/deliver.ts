@@ -113,7 +113,10 @@ export async function rafagaDe(
     .from(schema.message)
     .leftJoin(
       schema.mediaAsset,
-      eq(schema.mediaAsset.id, schema.message.mediaAssetId)
+      and(
+        eq(schema.mediaAsset.id, schema.message.mediaAssetId),
+        eq(schema.mediaAsset.organizationId, schema.message.organizationId)
+      )
     )
     .where(
       scoped(
@@ -145,7 +148,10 @@ export async function rafagaDe(
     .from(schema.message)
     .leftJoin(
       schema.mediaAsset,
-      eq(schema.mediaAsset.id, schema.message.mediaAssetId)
+      and(
+        eq(schema.mediaAsset.id, schema.message.mediaAssetId),
+        eq(schema.mediaAsset.organizationId, schema.message.organizationId)
+      )
     )
     .where(
       scoped(

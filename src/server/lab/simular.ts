@@ -118,7 +118,13 @@ export async function simular(input: {
       const [conv] = await db
         .select({ handoffAt: schema.conversation.handoffAt })
         .from(schema.conversation)
-        .where(eq(schema.conversation.id, convId))
+        .where(
+          scoped(
+            schema.conversation.organizationId,
+            organizationId,
+            eq(schema.conversation.id, convId)
+          )
+        )
         .limit(1);
       if (conv?.handoffAt) {
         turnos.push({ customer: linea, replies: [], actions: [], error: null, skipped: "handoff" });
@@ -140,7 +146,13 @@ export async function simular(input: {
       await db
         .update(schema.conversation)
         .set({ lastInboundAt: desde, lastMessageAt: desde, updatedAt: desde })
-        .where(eq(schema.conversation.id, convId));
+        .where(
+          scoped(
+            schema.conversation.organizationId,
+            organizationId,
+            eq(schema.conversation.id, convId)
+          )
+        );
 
       const error = await turnoPorDespacho(organizationId, convId, messageId, desde);
       turnos.push({ customer: linea, ...(await loQuePaso(organizationId, convId, contactId, desde)), error });
@@ -183,7 +195,13 @@ async function loQuePaso(
   const [conv] = await db
     .select({ handoffAt: schema.conversation.handoffAt, handoffReason: schema.conversation.handoffReason })
     .from(schema.conversation)
-    .where(eq(schema.conversation.id, conversationId))
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, conversationId)
+      )
+    )
     .limit(1);
   if (conv?.handoffAt && conv.handoffAt > desde) {
     actions.push({ type: "handoff", reason: conv.handoffReason });

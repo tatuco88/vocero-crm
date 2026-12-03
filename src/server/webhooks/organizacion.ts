@@ -1,11 +1,9 @@
-import type { WebhookPayload } from "@/server/inbox/webhook";
 import {
   getCredentialsByPhoneNumberId,
   getCredentialsByWabaId,
 } from "@/server/whatsapp/credentials";
 import { getInstagramCredentialsByIgUserId } from "@/server/instagram/credentials";
 import { getMessengerCredentialsByPageId } from "@/server/messenger/credentials";
-import { normalizeMetaPagePayload } from "@/server/messenger/ingest";
 import { zernioTargetChannel } from "@/server/zernio/dispatch";
 import { findZernioConnection } from "@/server/zernio/conexiones";
 import type { ZernioEvent } from "@/server/zernio";
@@ -29,6 +27,13 @@ export type Buscadores = {
   porCuentaZernio: (evt: ZernioEvent) => Promise<{ organizationId: string } | null>;
 };
 
+export type ParteWebhook = {
+  organizationId: string;
+  payload: unknown;
+  /** Cuerpo estable de esta parte, usado para deduplicarla en la tabla. */
+  rawBody: string;
+};
+
 const buscadoresReales: Buscadores = {
   porPhoneNumberId: getCredentialsByPhoneNumberId,
   porWabaId: getCredentialsByWabaId,
@@ -42,45 +47,104 @@ const buscadoresReales: Buscadores = {
   },
 };
 
-/** La primera organización que se resuelva: una entrega trae una sola cuenta. */
-async function primera(
-  ids: (string | null | undefined)[],
-  buscar: (id: string) => Promise<{ organizationId: string } | null>
-): Promise<string | null> {
-  for (const id of new Set(ids.filter((x): x is string => Boolean(x)))) {
-    const found = await buscar(id);
-    if (found) return found.organizationId;
-  }
-  return null;
-}
-
 export async function resolverOrganizacion(
   fuente: FuenteWebhook,
   payload: unknown,
   b: Buscadores = buscadoresReales
 ): Promise<string | null> {
-  switch (fuente) {
-    case "whatsapp": {
-      const entries = (payload as WebhookPayload).entry ?? [];
-      const porNumero = await primera(
-        entries.flatMap((e) => (e.changes ?? []).map((c) => c.value?.metadata?.phone_number_id)),
-        b.porPhoneNumberId
-      );
-      // Los estados de plantillas llegan a nivel WABA, sin número.
-      return porNumero ?? primera(entries.map((e) => e.id), b.porWabaId);
-    }
-    case "meta_instagram": {
-      const entries = (payload as { entry?: { id?: string }[] }).entry ?? [];
-      return primera(entries.map((e) => e.id), b.porIgUserId);
-    }
-    case "meta_messenger":
-      return primera(
-        normalizeMetaPagePayload(payload).map((e) => e.routeKey),
-        b.porPageId
-      );
-    case "zernio": {
-      const found = await b.porCuentaZernio(payload as ZernioEvent);
-      return found?.organizationId ?? null;
-    }
+  return (await resolverOrganizaciones(fuente, payload, "", b))[0]?.organizationId ?? null;
+}
+
+/**
+ * Una entrega de Meta puede traer varias cuentas en `entry[]`. No se guarda
+ * todo el cuerpo bajo la primera organización: cada parte se conserva y se
+ * procesa bajo la cuenta que la autentica. Así una organización suspendida
+ * tampoco retiene eventos de las demás.
+ */
+export async function resolverOrganizaciones(
+  fuente: FuenteWebhook,
+  payload: unknown,
+  rawBody: string,
+  b: Buscadores = buscadoresReales
+): Promise<ParteWebhook[]> {
+  if (fuente === "zernio") {
+    const found = await b.porCuentaZernio(payload as ZernioEvent);
+    return found
+      ? [{ organizationId: found.organizationId, payload, rawBody }]
+      : [];
   }
+
+  const body = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? (payload as Record<string, unknown>)
+    : {};
+  const entradas = Array.isArray(body.entry) ? body.entry : [];
+  const porOrg = new Map<string, Map<number, Record<string, unknown>>>();
+  const agregar = (organizationId: string, index: number, entry: Record<string, unknown>) => {
+    let entries = porOrg.get(organizationId);
+    if (!entries) {
+      entries = new Map();
+      porOrg.set(organizationId, entries);
+    }
+    const anterior = entries.get(index);
+    if (!anterior) {
+      entries.set(index, { ...entry });
+      return;
+    }
+    if (Array.isArray(entry.changes)) {
+      anterior.changes = [
+        ...(Array.isArray(anterior.changes) ? anterior.changes : []),
+        ...entry.changes,
+      ];
+    }
+  };
+
+  for (const [index, rawEntry] of entradas.entries()) {
+    if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) continue;
+    const entry = rawEntry as Record<string, unknown>;
+    const id = typeof entry.id === "string" ? entry.id : null;
+
+    if (fuente === "whatsapp") {
+      const changes = Array.isArray(entry.changes) ? entry.changes : [];
+      if (changes.length === 0) {
+        const found = id ? await b.porWabaId(id) : null;
+        if (found) agregar(found.organizationId, index, entry);
+        continue;
+      }
+      for (const rawChange of changes) {
+        if (!rawChange || typeof rawChange !== "object" || Array.isArray(rawChange)) continue;
+        const change = rawChange as Record<string, unknown>;
+        const value = change.value && typeof change.value === "object" && !Array.isArray(change.value)
+          ? (change.value as Record<string, unknown>)
+          : {};
+        const metadata = value.metadata && typeof value.metadata === "object" && !Array.isArray(value.metadata)
+          ? (value.metadata as Record<string, unknown>)
+          : {};
+        const phoneNumberId = typeof metadata.phone_number_id === "string"
+          ? metadata.phone_number_id
+          : null;
+        const found = (phoneNumberId ? await b.porPhoneNumberId(phoneNumberId) : null)
+          ?? (id ? await b.porWabaId(id) : null);
+        if (found) agregar(found.organizationId, index, { ...entry, changes: [rawChange] });
+      }
+      continue;
+    }
+
+    const found = id
+      ? fuente === "meta_instagram"
+        ? await b.porIgUserId(id)
+        : await b.porPageId(id)
+      : null;
+    if (found) agregar(found.organizationId, index, entry);
+  }
+
+  const partes = [...porOrg].map(([organizationId, entries]) => {
+    const parte = { ...body, entry: [...entries.values()] };
+    return { organizationId, payload: parte, rawBody: JSON.stringify(parte) };
+  });
+  if (partes.length === 1 && partes[0]) {
+    // Conservar la huella histórica para que reentregas de un solo tenant
+    // sigan deduplicándose después de actualizar.
+    partes[0].rawBody = rawBody;
+  }
+  return partes;
 }

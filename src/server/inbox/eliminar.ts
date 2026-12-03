@@ -201,13 +201,23 @@ export async function eliminarConversacion(
               tx
                 .select({ uno: sql`1` })
                 .from(schema.message)
-                .where(eq(schema.message.mediaAssetId, schema.mediaAsset.id))
+                .where(
+                  and(
+                    eq(schema.message.organizationId, schema.mediaAsset.organizationId),
+                    eq(schema.message.mediaAssetId, schema.mediaAsset.id)
+                  )
+                )
             ),
             notExists(
               tx
                 .select({ uno: sql`1` })
                 .from(schema.adAttribution)
-                .where(eq(schema.adAttribution.imageAssetId, schema.mediaAsset.id))
+                .where(
+                  and(
+                    eq(schema.adAttribution.organizationId, schema.mediaAsset.organizationId),
+                    eq(schema.adAttribution.imageAssetId, schema.mediaAsset.id)
+                  )
+                )
             )
           )
         )

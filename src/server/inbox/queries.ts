@@ -63,8 +63,11 @@ export async function listConversations(
   )`;
   const stageSql = sql<string | null>`(
     select s.name from lead l
-    join pipeline_stage s on s.id = l.stage_id
+    join pipeline_stage s
+      on s.id = l.stage_id
+      and s.organization_id = l.organization_id
     where l.contact_id = ${schema.contact.id}
+      and l.organization_id = ${schema.contact.organizationId}
     limit 1
   )`;
 
@@ -82,7 +85,10 @@ export async function listConversations(
     .from(schema.conversation)
     .innerJoin(
       schema.contact,
-      eq(schema.conversation.contactId, schema.contact.id)
+      and(
+        eq(schema.conversation.contactId, schema.contact.id),
+        eq(schema.conversation.organizationId, schema.contact.organizationId)
+      )
     )
     .leftJoin(schema.adAttribution, anuncioDeLaConversacion)
     .where(
@@ -121,7 +127,10 @@ export async function getConversation(
     .from(schema.conversation)
     .innerJoin(
       schema.contact,
-      eq(schema.conversation.contactId, schema.contact.id)
+      and(
+        eq(schema.conversation.contactId, schema.contact.id),
+        eq(schema.conversation.organizationId, schema.contact.organizationId)
+      )
     )
     .leftJoin(schema.adAttribution, anuncioDeLaConversacion)
     .where(
@@ -147,7 +156,10 @@ export async function listMessages(
     .from(schema.message)
     .leftJoin(
       schema.mediaAsset,
-      eq(schema.message.mediaAssetId, schema.mediaAsset.id)
+      and(
+        eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+        eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+      )
     )
     .where(
       scoped(

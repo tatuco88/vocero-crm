@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { scoped } from "@/lib/db/tenant";
 import { schema } from "@/lib/db";
+import { notLabContact } from "@/server/analytics/shared";
 
 /**
  * FR-085: ninguna query de dominio sin ámbito de tenant. El helper `scoped`
@@ -36,5 +37,12 @@ describe("scoped (aislamiento por organización)", () => {
     expect(query.sql).toContain("phone");
     expect(query.sql.toLowerCase()).toContain("and");
     expect(query.params).toContain("org_a");
+  });
+
+  it("las subconsultas de Resultados limitan el Laboratorio al mismo tenant", () => {
+    const query = new PgDialect().sqlToQuery(
+      notLabContact(schema.contact.organizationId, schema.contact.id)
+    );
+    expect(query.sql.match(/organization_id/g)).toHaveLength(4);
   });
 });

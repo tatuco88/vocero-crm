@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { scoped } from "@/lib/db/tenant";
 import { newId } from "@/lib/db/ids";
 import { graphRequest, MetaApiError, normalizeRecipient } from "@/lib/meta/client";
 import { destinatarioMeta, type Destinatario } from "@/lib/meta/destinatario";
@@ -156,9 +157,18 @@ async function prepareSend(
     .from(schema.conversation)
     .innerJoin(
       schema.contact,
-      eq(schema.conversation.contactId, schema.contact.id)
+      and(
+        eq(schema.conversation.contactId, schema.contact.id),
+        eq(schema.conversation.organizationId, schema.contact.organizationId)
+      )
     )
-    .where(eq(schema.conversation.id, conversationId))
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, conversationId)
+      )
+    )
     .limit(1);
   const row = rows[0];
   if (!row || row.conversation.organizationId !== organizationId) {
@@ -377,7 +387,10 @@ async function resolverMensajeCitado(
     .from(schema.message)
     .leftJoin(
       schema.mediaAsset,
-      eq(schema.message.mediaAssetId, schema.mediaAsset.id)
+      and(
+        eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+        eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+      )
     )
     .where(
       and(
@@ -449,7 +462,13 @@ async function persistOutbound(input: {
   await db
     .update(schema.conversation)
     .set({ lastMessageAt: new Date(), updatedAt: new Date() })
-    .where(eq(schema.conversation.id, input.conversationId));
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        input.organizationId,
+        eq(schema.conversation.id, input.conversationId)
+      )
+    );
 
   publish(input.organizationId, {
     type: "message.new",
@@ -624,7 +643,13 @@ export async function sendMediaMessage(input: {
     await db
       .update(schema.mediaAsset)
       .set({ waMediaId, updatedAt: new Date() })
-      .where(eq(schema.mediaAsset.id, assetId));
+      .where(
+        scoped(
+          schema.mediaAsset.organizationId,
+          input.organizationId,
+          eq(schema.mediaAsset.id, assetId)
+        )
+      );
 
     const mediaPayload: Record<string, unknown> = { id: waMediaId };
     if (input.caption && kind !== "audio") mediaPayload.caption = input.caption;

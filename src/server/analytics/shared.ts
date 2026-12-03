@@ -23,15 +23,22 @@ import type { PgColumn } from "drizzle-orm/pg-core";
  * que además tenga una conversación de laboratorio sigue contando: lo real pesa
  * más que lo simulado.
  */
-export function notLabContact(contactIdColumn: PgColumn): SQL {
+export function notLabContact(
+  organizationIdColumn: PgColumn,
+  contactIdColumn: PgColumn
+): SQL {
   return sql`(
     not exists (
       select 1 from "conversation" lab
-      where lab."contact_id" = ${contactIdColumn} and lab."is_test" = true
+      where lab."organization_id" = ${organizationIdColumn}
+        and lab."contact_id" = ${contactIdColumn}
+        and lab."is_test" = true
     )
     or exists (
       select 1 from "conversation" real_conv
-      where real_conv."contact_id" = ${contactIdColumn} and real_conv."is_test" = false
+      where real_conv."organization_id" = ${organizationIdColumn}
+        and real_conv."contact_id" = ${contactIdColumn}
+        and real_conv."is_test" = false
     )
   )`;
 }

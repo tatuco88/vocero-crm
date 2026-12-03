@@ -314,7 +314,13 @@ export async function rescheduleBooking(input: {
     const updated = await db
       .update(schema.booking)
       .set({ scheduledAt: new Date(slot.startUtc), updatedAt: new Date() })
-      .where(eq(schema.booking.id, booking.id))
+      .where(
+        scoped(
+          schema.booking.organizationId,
+          input.organizationId,
+          eq(schema.booking.id, booking.id)
+        )
+      )
       .returning();
     next = updated[0]!;
   } catch (err) {
@@ -430,7 +436,13 @@ export async function cancelBooking(input: {
   await db
     .update(schema.booking)
     .set({ status: "cancelada", updatedAt: new Date() })
-    .where(eq(schema.booking.id, booking.id));
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        input.organizationId,
+        eq(schema.booking.id, booking.id)
+      )
+    );
 
   const settings = await getSettings(input.organizationId);
   await withConnector(booking, settings, async (conn, externalRef) => {
@@ -454,7 +466,13 @@ export async function markBookingStatus(input: {
     await db
       .update(schema.booking)
       .set({ status: input.status, updatedAt: new Date() })
-      .where(eq(schema.booking.id, booking.id));
+      .where(
+        scoped(
+          schema.booking.organizationId,
+          input.organizationId,
+          eq(schema.booking.id, booking.id)
+        )
+      );
   } catch (err) {
     // Reactivar a `realizada` un instante que otra cita ya ocupa.
     if (isUniqueViolation(err)) {
@@ -537,7 +555,7 @@ async function deliverMeeting(
             notes: booking.notes ?? undefined,
           });
 
-    return await persistDelivery(booking.id, {
+    return await persistDelivery(booking.organizationId, booking.id, {
       externalRef: meeting.externalId ?? booking.externalRef,
       meetingLink: meeting.joinUrl,
       // Un conector que promete enlace por cita y no lo trajo todavía deja la
@@ -557,7 +575,7 @@ async function deliverMeeting(
     // La cita ya existe y se queda: el enlace es lo único que falta. Se
     // conserva la referencia externa si ya la había, para que el reintento
     // sepa que no debe crear otra reunión.
-    return await persistDelivery(booking.id, {
+    return await persistDelivery(booking.organizationId, booking.id, {
       externalRef: booking.externalRef,
       meetingLink: null,
       linkPending: true,
@@ -566,6 +584,7 @@ async function deliverMeeting(
 }
 
 async function persistDelivery(
+  organizationId: string,
   bookingId: string,
   values: {
     externalRef: string | null;
@@ -577,7 +596,13 @@ async function persistDelivery(
   const rows = await db
     .update(schema.booking)
     .set({ ...values, updatedAt: new Date() })
-    .where(eq(schema.booking.id, bookingId))
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        organizationId,
+        eq(schema.booking.id, bookingId)
+      )
+    )
     .returning();
   return rows[0]!;
 }

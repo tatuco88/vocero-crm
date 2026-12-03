@@ -19,6 +19,18 @@ una base que no tenga ese prefijo.
    reactivarla.
 7. Cancelar y volver a emitir una invitación revoca el token anterior; una
    invitación vencida deja de consultarse.
+8. Una etapa de pipeline de otra organización no se acepta al crear un contacto
+   y la petición no deja una fila parcial.
+9. Con fixtures SQL deliberadamente cruzados, la lista e hilo ocultan una
+   conversación cuyo contacto pertenece a otro tenant; un mensaje de A no
+   muestra metadatos ni permite descargar un adjunto de B.
+10. La búsqueda de A no encuentra el texto de un mensaje de B, Resultados no
+    cuenta una respuesta de B ligada a su conversación, y la corrida de
+    Laboratorio de A no devuelve un caso asociado a B.
+
+La fase 2 también añade pruebas unitarias para separar un webhook mixto por
+organización, conservar su idempotencia y entregar los eventos SSE solo a los
+suscriptores del tenant correspondiente.
 
 Ejecución manual:
 

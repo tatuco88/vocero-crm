@@ -1,4 +1,4 @@
-import { eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -214,7 +214,10 @@ async function imagenExistente(
     .from(schema.adAttribution)
     .innerJoin(
       schema.mediaAsset,
-      eq(schema.mediaAsset.id, schema.adAttribution.imageAssetId)
+      and(
+        eq(schema.mediaAsset.id, schema.adAttribution.imageAssetId),
+        eq(schema.mediaAsset.organizationId, schema.adAttribution.organizationId)
+      )
     )
     .where(
       scoped(
@@ -337,12 +340,26 @@ async function descargarYGuardar(
         fetchStatus: "available",
         updatedAt: new Date(),
       })
-      .where(eq(schema.mediaAsset.id, assetId));
+      .where(
+        scoped(
+          schema.mediaAsset.organizationId,
+          organizationId,
+          eq(schema.mediaAsset.id, assetId)
+        )
+      );
     if ((await asignarImagen(organizationId, sourceId, assetId)) === 0) {
       // Otra descarga (otro proceso, o una que empezó antes) ya dejó su
       // imagen: esta copia sobra y no debe quedarse ocupando el volumen.
       await deleteMediaFile(organizationId, assetId).catch(() => {});
-      await db.delete(schema.mediaAsset).where(eq(schema.mediaAsset.id, assetId));
+      await db
+        .delete(schema.mediaAsset)
+        .where(
+          scoped(
+            schema.mediaAsset.organizationId,
+            organizationId,
+            eq(schema.mediaAsset.id, assetId)
+          )
+        );
       return imagenExistente(organizationId, sourceId);
     }
   } catch (err) {
@@ -351,7 +368,13 @@ async function descargarYGuardar(
     if (guardado) await deleteMediaFile(organizationId, assetId).catch(() => {});
     await db
       .delete(schema.mediaAsset)
-      .where(eq(schema.mediaAsset.id, assetId))
+      .where(
+        scoped(
+          schema.mediaAsset.organizationId,
+          organizationId,
+          eq(schema.mediaAsset.id, assetId)
+        )
+      )
       .catch(() => {});
     console.warn(
       `[atribucion] no se pudo guardar la imagen del anuncio ${sourceId}:`,

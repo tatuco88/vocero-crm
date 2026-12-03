@@ -58,7 +58,10 @@ export async function getContactStage(
     .from(schema.lead)
     .innerJoin(
       schema.pipelineStage,
-      eq(schema.lead.stageId, schema.pipelineStage.id)
+      and(
+        eq(schema.lead.stageId, schema.pipelineStage.id),
+        eq(schema.lead.organizationId, schema.pipelineStage.organizationId)
+      )
     )
     .where(
       scoped(

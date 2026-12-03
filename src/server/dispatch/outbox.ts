@@ -110,7 +110,9 @@ export async function encolarDespacho(params: {
       .select()
       .from(schema.dispatch)
       .where(
-        and(
+        scoped(
+          schema.dispatch.organizationId,
+          params.organizationId,
           eq(schema.dispatch.conversationId, params.conversationId),
           inArray(schema.dispatch.status, ["pendiente", "en_vuelo"])
         )
@@ -143,6 +145,7 @@ export async function encolarDespacho(params: {
         .where(
           and(
             eq(schema.dispatch.id, vivo.id),
+            eq(schema.dispatch.organizationId, params.organizationId),
             eq(schema.dispatch.status, vivo.status)
           )
         )
@@ -330,6 +333,7 @@ export async function tomarPendientes(
       .where(
         and(
           eq(schema.dispatch.id, fila.id),
+          eq(schema.dispatch.organizationId, fila.organizationId),
           eq(schema.dispatch.status, fila.status),
           eq(schema.dispatch.attempts, fila.attempts),
           fila.status === "en_vuelo"
@@ -347,6 +351,7 @@ export async function tomarPendientes(
 function propietario(fila: FilaDespacho) {
   return and(
     eq(schema.dispatch.id, fila.id),
+    eq(schema.dispatch.organizationId, fila.organizationId),
     eq(schema.dispatch.status, "en_vuelo"),
     eq(schema.dispatch.attempts, fila.attempts)
   );

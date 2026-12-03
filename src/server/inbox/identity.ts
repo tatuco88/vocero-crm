@@ -200,7 +200,12 @@ export async function getOrCreateContactByIdentity(
         await db
           .update(schema.contact)
           .set({ archivedAt: null, updatedAt: new Date() })
-          .where(eq(schema.contact.id, existingIg.id));
+          .where(
+            and(
+              eq(schema.contact.organizationId, organizationId),
+              eq(schema.contact.id, existingIg.id)
+            )
+          );
         existingIg.archivedAt = null;
       }
       return { contact: existingIg, isNew: false };
@@ -271,7 +276,12 @@ export async function getOrCreateContactByIdentity(
       await db
         .update(schema.contact)
         .set(patch)
-        .where(eq(schema.contact.id, existing.id));
+        .where(
+          and(
+            eq(schema.contact.organizationId, organizationId),
+            eq(schema.contact.id, existing.id)
+          )
+        );
       Object.assign(existing, patch);
     }
     return { contact: existing, isNew: false };

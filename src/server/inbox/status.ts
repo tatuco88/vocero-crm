@@ -57,7 +57,12 @@ export async function applyStatusUpdate(
   await db
     .update(schema.message)
     .set({ status: next as MessageStatus, error })
-    .where(eq(schema.message.id, msg.id));
+    .where(
+      and(
+        eq(schema.message.organizationId, organizationId),
+        eq(schema.message.id, msg.id)
+      )
+    );
 
   publish(organizationId, {
     type: "message.status",

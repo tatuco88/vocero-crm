@@ -1,6 +1,6 @@
 # Roadmap: varios clientes y varios teléfonos
 
-**Estado:** fases 0 y 1 completadas; fase 1 verificada localmente; siguiente: auditoría de aislamiento de la fase 2
+**Estado:** fases 0, 1 y 2 completadas y verificadas localmente; siguiente: fase 3 — cerebro por organización
 **Objetivo:** una instalación de Vocero atiende a varias empresas aisladas. Cada empresa tiene su equipo, configuración de agente y uno o más números oficiales de WhatsApp Cloud API.
 
 ## Decisión de alcance ratificada
@@ -13,7 +13,7 @@ El límite de seguridad no cambia: cada negocio solo puede ver y modificar sus d
 
 ## Situación actual comprobada
 
-- El esquema ya incorpora `organization_id` y el helper `scoped()`; eso da una base útil, pero todavía hay que auditar cada ruta, tarea y consulta para demostrar aislamiento completo.
+- El esquema incorpora `organization_id` y el helper `scoped()`. La fase 2 auditó rutas, consultas, uniones, subconsultas, SSE, webhooks, adjuntos, búsquedas, resultados y workers; los filtros de tenant se reforzaron y el self-test cubre los cruces principales.
 - El alta inicial crea `principal` y su primer propietario-superadmin. La fase 1 añade administración, invitaciones, selección de organización activa y validación de membresía. Typecheck, lint, build, 1.722 pruebas unitarias, migraciones de instalación vacía/existente y 54 comprobaciones E2E pasan; selector y consola se revisaron a 1440px y 390px.
 - La API del cerebro usa `BOT_API_KEY` global, y el despacho usa `BRAIN_DISPATCH_URL` global. `resolveInstanceOrg()` busca y cachea la primera organización.
 - WhatsApp Cloud API ya enruta webhooks por `phone_number_id`, pero `meta_credentials_org_uq` permite una sola conexión por organización. El envío saliente busca credenciales por organización, así que todavía no puede elegir entre varias líneas.
@@ -36,7 +36,7 @@ Referencias: `src/server/auth/on-signup.ts`, `src/lib/auth/session.ts`, `src/ser
 |---|---|---|
 | **0. Ratificar el alcance — completada** | Ratificar la enmienda constitucional y definir el alta por operador, invitación de un solo uso, suspensión sin borrado y ausencia de acceso automático del operador a los chats. | Constitución 1.5.0 y ADR-003 aceptado el 2026-12-02. |
 | **1. Contexto de organización — completada** | Incorporar selección de organización activa; verificar la membresía en cada petición; soportar invitaciones y alta controlada de otra empresa; evitar que IDs enviados por el navegador determinen el tenant. Conservar el acceso de la organización existente tras actualizar. | Gates de código y migración pasan; 54 comprobaciones E2E cubren dos tenants, invitaciones, suspensión, lectura/escritura cruzada y bloqueo del cerebro global; consola y selector revisados en escritorio y móvil. |
-| **2. Aislamiento completo** | Auditar consultas HTTP, componentes de servidor, SSE, webhooks, adjuntos, búsquedas, exportaciones y trabajos en segundo plano. Añadir comprobaciones de aislamiento entre tenants y revisar rate limits y errores para que no revelen datos. | Las verificaciones cubren lectura y escritura cruzadas, eventos en vivo, archivos y procesamiento asíncrono; no hay rutas de dominio sin alcance validado. |
+| **2. Aislamiento completo — completada** | Auditar consultas HTTP, componentes de servidor, SSE, webhooks, adjuntos, búsquedas, resultados y trabajos en segundo plano. Reforzar las uniones y escrituras por tenant, separar lotes mixtos de webhooks y revisar rate limits y errores. | Typecheck, lint, build y 1.728 pruebas unitarias pasan; self-test PostgreSQL: 68/68 comprobaciones. Se verifican lecturas/escrituras cruzadas, búsqueda, eventos, medios, resultados y Laboratorio. Sin migración ni cambio de contrato público. |
 | **3. Cerebro por organización** | Sustituir la configuración única por credenciales de API y destino de despacho asociados a cada organización. Guardar secretos cifrados o hashes de verificación, permitir rotación/revocación y resolver el tenant desde la credencial autenticada o la conversación. Mantener compatibilidad de actualización para la instalación actual. | Dos organizaciones usan cerebros y secretos distintos; una petición autenticada para una no puede leer ni modificar la otra. |
 | **4. Varios teléfonos por organización** | Permitir varias conexiones Cloud API por negocio; conservar token cifrado por conexión; enrutar eventos, estados, medios, plantillas y respuestas por la conexión correcta. Asociar la conversación a su línea de entrada y permitir elegir línea para conversaciones iniciadas manualmente. Desconectar una línea sin borrar las demás ni sus conversaciones. | Dos números de prueba de una organización reciben y envían correctamente; un mensaje de una línea nunca sale por otra y una segunda organización permanece aislada. |
 | **5. Operación y capacidad** | Medir actividad, errores de Meta, reintentos y pendientes por organización y por línea, sin registrar secretos. Limitar abusos por tenant y observar CPU, memoria, Postgres y latencia durante el piloto compartido. Antes de ejecutar varias réplicas, reemplazar el bus SSE en memoria por uno compartido y definir dónde corren los workers. | El piloto tiene métricas y alertas operativas; las decisiones de VPS dedicado o réplicas se basan en carga observada y límites reales del proveedor. |
@@ -69,4 +69,4 @@ No conviene empezar por aumentar CPU: primero hay que corregir el enrutamiento y
 
 ## Especificación siguiente
 
-Las fases 0 y 1 están completas. La siguiente es la fase 2: auditar consultas, rutas, SSE, webhooks, adjuntos, búsquedas, exportaciones y workers para probar aislamiento de extremo a extremo. La fase de varios teléfonos conserva su propio ciclo completo y modelo de conexión/conversación. Los tenants nuevos siguen en bandeja manual hasta implementar el cerebro por organización y no deben activarse para clientes reales antes de completar la auditoría de aislamiento y la fase de varias líneas.
+Las fases 0, 1 y 2 están completas. La siguiente es la fase 3: guardar y resolver las credenciales del cerebro y el destino del despacho por organización, con rotación y revocación. Los tenants nuevos siguen en bandeja manual hasta implementar el cerebro por organización; la incorporación de clientes reales espera también a completar la fase de varias líneas de WhatsApp.

@@ -232,7 +232,13 @@ async function attachMediaAsset(
     await db
       .update(schema.message)
       .set({ mediaAssetId: asset.id })
-      .where(eq(schema.message.id, messageId));
+      .where(
+        scoped(
+          schema.message.organizationId,
+          organizationId,
+          eq(schema.message.id, messageId)
+        )
+      );
     if (asset.fetchStatus === "pending") {
       // Descarga in-process, sin bloquear la ingesta; on-demand reintenta.
       // 044: al terminar se avisa a la bandeja, que pintó «descargando…».
@@ -283,7 +289,7 @@ export async function getOrCreateConversation(
       // 027: hereda la pausa del contacto en el mismo INSERT. Si se leyera
       // antes, cada mensaje entrante pagaría una consulta más, y entre la
       // lectura y la inserción cabría el primer turno del agente.
-      aiEnabled: sql<boolean>`coalesce((select not c.ai_paused from contact c where c.id = ${contactId}), true)`,
+      aiEnabled: sql<boolean>`coalesce((select not c.ai_paused from contact c where c.id = ${contactId} and c.organization_id = ${organizationId}), true)`,
     })
     .onConflictDoNothing()
     .returning();
@@ -308,7 +314,13 @@ export async function getOrCreateConversation(
     await db
       .update(schema.conversation)
       .set({ channelThreadRef: opts.threadRef, updatedAt: new Date() })
-      .where(eq(schema.conversation.id, existing.id));
+      .where(
+        scoped(
+          schema.conversation.organizationId,
+          organizationId,
+          eq(schema.conversation.id, existing.id)
+        )
+      );
     existing.channelThreadRef = opts.threadRef;
   }
   return existing;
@@ -502,7 +514,13 @@ async function ingestManualEcho(
   await db
     .update(schema.conversation)
     .set({ lastMessageAt: waTimestamp, updatedAt: new Date() })
-    .where(eq(schema.conversation.id, conversation.id));
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, conversation.id)
+      )
+    );
 
   // Pausa automática de la IA, idempotente y atómica (solo si no hay handoff).
   // 068: la misma que usa la Bandeja (`pausa-manual.ts`). 076: anota la hora
@@ -619,7 +637,13 @@ export async function ingestInboundMessage(input: {
       unreadCount: sql`${schema.conversation.unreadCount} + 1`,
       updatedAt: new Date(),
     })
-    .where(eq(schema.conversation.id, conversation.id));
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, conversation.id)
+      )
+    );
 
   await onLeadActivity(organizationId, contact.id, waTimestamp);
 
@@ -680,7 +704,13 @@ async function avisarAdjuntoListo(
   const [fila] = await db
     .select({ message: schema.message, asset: schema.mediaAsset })
     .from(schema.message)
-    .innerJoin(schema.mediaAsset, eq(schema.mediaAsset.id, assetId))
+    .innerJoin(
+      schema.mediaAsset,
+      and(
+        eq(schema.mediaAsset.id, assetId),
+        eq(schema.mediaAsset.organizationId, schema.message.organizationId)
+      )
+    )
     .where(scoped(schema.message.organizationId, organizationId, eq(schema.message.id, messageId)))
     .limit(1);
   if (!fila || fila.asset.fetchStatus === "pending") return;

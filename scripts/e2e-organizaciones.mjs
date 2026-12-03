@@ -1,5 +1,5 @@
 /**
- * Self-test E2E de organizaciones múltiples (081).
+ * Self-test E2E de organizaciones y aislamiento multi-tenant (081–082).
  *
  * Conduce el flujo real por HTTP: primer superadmin, invitación, aceptación,
  * organización activa, aislamiento por ID, suspensión y revocación de enlaces.
@@ -41,11 +41,11 @@ function check(name, condition, detail = "") {
   }
 }
 
-function client() {
+function client(ip) {
   const cookies = new Map();
   return {
     async request(path, { method = "GET", body, headers = {} } = {}) {
-      const requestHeaders = new Headers({ origin: BASE, ...headers });
+      const requestHeaders = new Headers({ origin: BASE, "x-forwarded-for": ip, ...headers });
       if (body !== undefined) requestHeaders.set("content-type", "application/json");
       if (cookies.size) {
         requestHeaders.set(
@@ -87,8 +87,10 @@ const runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 
 const password = "e2e-organizaciones-2026";
 const adminEmail = `admin-${runId}@vocero.test`;
 const ownerEmail = `owner-${runId}@vocero.test`;
-const admin = client();
-const owner = client();
+// IPs sintéticas separan los buckets del limitador: son actores distintos,
+// aunque el guion corra desde una sola máquina.
+const admin = client("198.51.100.10");
+const owner = client("198.51.100.11");
 
 try {
   const [existingData] = await sql`
@@ -178,7 +180,7 @@ try {
   const listingText = JSON.stringify(listingA.data);
   check("el listado administrativo no vuelve a revelar el enlace", !listingText.includes(tokenA));
 
-  const wrongEmail = client();
+  const wrongEmail = client("198.51.100.12");
   await expectStatus(
     wrongEmail,
     "POST",
@@ -370,6 +372,165 @@ try {
     enableAgent.response.status === 409 &&
       String(enableAgent.data?.error?.message ?? "").includes("siguiente fase"),
     `HTTP ${enableAgent.response.status}`
+  );
+
+  const createdContactB = await expectStatus(
+    owner,
+    "POST",
+    "/api/contacts",
+    {
+      name: `Contacto B ${runId}`,
+      phone: `5277${Date.now().toString().slice(-8)}`,
+      email: `contact-b-${runId}@vocero.test`,
+    },
+    201,
+    "el contacto de prueba se crea en Cliente B"
+  );
+  const contactBId = createdContactB.data?.contact?.id;
+  assert.ok(contactBId, "el contacto de Cliente B debe tener ID");
+  const [stageB] = await sql`
+    select id from pipeline_stage
+    where organization_id = ${organizationB.id}
+    order by position limit 1
+  `;
+
+  await expectStatus(
+    owner,
+    "POST",
+    "/api/organizations/active",
+    { organizationId: organizationA.id },
+    200,
+    "el dueño vuelve a Cliente A para verificar sus lecturas"
+  );
+  const foreignStagePhone = `5278${Date.now().toString().slice(-8)}`;
+  const foreignStage = await expectStatus(
+    owner,
+    "POST",
+    "/api/contacts",
+    {
+      name: `Etapa ajena ${runId}`,
+      phone: foreignStagePhone,
+      email: `foreign-stage-${runId}@vocero.test`,
+      stageId: stageB?.id,
+    },
+    422,
+    "no se puede crear un lead en una etapa de Cliente B"
+  );
+  void foreignStage;
+  const [foreignStageContact] = await sql`
+    select count(*)::int as total from contact
+    where organization_id = ${organizationA.id} and phone = ${foreignStagePhone}
+  `;
+  check(
+    "la etapa ajena se rechaza antes de insertar el contacto",
+    foreignStageContact?.total === 0
+  );
+
+  const mediaBId = `ma_e2e_${runId}`;
+  const conversationAId = `cv_e2e_a_${runId}`;
+  const foreignContactConversationId = `cv_e2e_bad_${runId}`;
+  const conversationBId = `cv_e2e_b_${runId}`;
+  const messageAId = `msg_e2e_a_${runId}`;
+  const messageBId = `msg_e2e_b_${runId}`;
+  const crossTenantMessageId = `msg_e2e_cross_${runId}`;
+  const runAId = `tr_e2e_a_${runId}`;
+  await sql`
+    insert into media_asset (id, organization_id, kind, mime_type, caption, storage_path, fetch_status)
+    values (${mediaBId}, ${organizationB.id}, 'image', 'image/png', 'caption privada de B', ${`${organizationB.id}/${mediaBId}`}, 'available')
+  `;
+  await sql`
+    insert into conversation (id, organization_id, contact_id, is_test)
+    values
+      (${conversationAId}, ${organizationA.id}, ${contactId}, false),
+      (${foreignContactConversationId}, ${organizationA.id}, ${contactBId}, false),
+      (${conversationBId}, ${organizationB.id}, ${contactBId}, false)
+  `;
+  await sql`
+    insert into message (id, organization_id, conversation_id, direction, type, text, media_asset_id, status, origin)
+    values
+      (${messageAId}, ${organizationA.id}, ${conversationAId}, 'in', 'image', 'mensaje de A', ${mediaBId}, 'delivered', 'operator'),
+      (${messageBId}, ${organizationB.id}, ${conversationBId}, 'in', 'text', ${`secreto-mensaje-${runId}`}, null, 'delivered', 'operator'),
+      (${crossTenantMessageId}, ${organizationB.id}, ${conversationAId}, 'out', 'text', 'respuesta ajena', null, 'delivered', 'ai')
+  `;
+  await sql`
+    insert into agent_test_run (id, organization_id, status, score)
+    values (${runAId}, ${organizationA.id}, 'done', 100)
+  `;
+  await sql`
+    insert into agent_test_case (id, organization_id, run_id, persona, transcript, status)
+    values (${`tc_e2e_b_${runId}`}, ${organizationB.id}, ${runAId}, 'extranjero', ${sql.json([{ text: `transcript privado B ${runId}` }])}, 'done')
+  `;
+
+  const badConversation = await expectStatus(
+    owner,
+    "GET",
+    `/api/conversations/${encodeURIComponent(foreignContactConversationId)}/messages`,
+    undefined,
+    404,
+    "la conversación con contacto ajeno se oculta como inexistente"
+  );
+  void badConversation;
+  const listA = await owner.request("/api/conversations");
+  check(
+    "la lista de Cliente A no mezcla el contacto ni el hilo de Cliente B",
+    !(listA.data?.conversations ?? []).some(
+      (row) => row.id === foreignContactConversationId || row.contact?.id === contactBId
+    )
+  );
+  const messagesA = await expectStatus(
+    owner,
+    "GET",
+    `/api/conversations/${encodeURIComponent(conversationAId)}/messages`,
+    undefined,
+    200,
+    "Cliente A puede leer sus mensajes"
+  );
+  const messageDto = messagesA.data?.messages?.find((message) => message.id === messageAId);
+  check(
+    "un mensaje de Cliente A no incluye metadatos de un adjunto de Cliente B",
+    Boolean(messageDto) && messageDto.media == null
+  );
+  await expectStatus(
+    owner,
+    "GET",
+    `/api/media/${encodeURIComponent(mediaBId)}`,
+    undefined,
+    404,
+    "Cliente A no puede descargar un archivo de Cliente B"
+  );
+  const searchA = await owner.request(
+    `/api/conversations/search-messages?q=${encodeURIComponent(`secreto-mensaje-${runId}`)}`
+  );
+  check(
+    "la búsqueda de Cliente A no encuentra mensajes de Cliente B",
+    searchA.response.status === 200 && (searchA.data?.resultados ?? []).length === 0
+  );
+  const botMetricsA = await owner.request("/api/analytics/bot");
+  check(
+    "Resultados de A no cuenta como propia una respuesta de B ligada a su conversación",
+    botMetricsA.response.status === 200 &&
+      botMetricsA.data?.aiReplyRate?.value === 0 &&
+      botMetricsA.data?.aiReplyRate?.sample === 1
+  );
+  const labA = await expectStatus(
+    owner,
+    "GET",
+    `/api/lab/runs/${encodeURIComponent(runAId)}`,
+    undefined,
+    200,
+    "Cliente A puede abrir su corrida del Laboratorio"
+  );
+  check(
+    "la corrida de Cliente A no devuelve casos guardados bajo Cliente B",
+    (labA.data?.cases ?? []).length === 0
+  );
+  await expectStatus(
+    owner,
+    "POST",
+    "/api/organizations/active",
+    { organizationId: organizationB.id },
+    200,
+    "el dueño vuelve a Cliente B para seguir verificando suspensión"
   );
 
   console.log("== Suspensión y control de invitaciones ==");

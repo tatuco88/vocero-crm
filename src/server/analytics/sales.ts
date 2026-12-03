@@ -1,4 +1,4 @@
-import { asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { sumable } from "@/lib/money";
@@ -105,7 +105,7 @@ async function contarNuevos(
         organizationId,
         gte(schema.lead.createdAt, start),
         lt(schema.lead.createdAt, end),
-        notLabContact(schema.lead.contactId)
+        notLabContact(schema.lead.organizationId, schema.lead.contactId)
       )
     );
   return rows[0]?.n ?? 0;
@@ -152,14 +152,20 @@ async function desenlacesDelPeriodo(
       currency: schema.lead.currency,
     })
     .from(schema.leadStageEvent)
-    .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
+    .innerJoin(
+      schema.lead,
+      and(
+        eq(schema.lead.id, schema.leadStageEvent.leadId),
+        eq(schema.lead.organizationId, schema.leadStageEvent.organizationId)
+      )
+    )
     .where(
       scoped(
         schema.leadStageEvent.organizationId,
         organizationId,
         gte(schema.leadStageEvent.occurredAt, start),
         lt(schema.leadStageEvent.occurredAt, end),
-        notLabContact(schema.leadStageEvent.contactId)
+        notLabContact(schema.leadStageEvent.organizationId, schema.leadStageEvent.contactId)
       )
     )
     .orderBy(
@@ -215,7 +221,13 @@ async function diasHastaGanar(
       dias: sql<number | null>`avg(extract(epoch from (${schema.leadStageEvent.occurredAt} - ${schema.lead.createdAt})) / 86400)::float`,
     })
     .from(schema.leadStageEvent)
-    .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
+    .innerJoin(
+      schema.lead,
+      and(
+        eq(schema.lead.id, schema.leadStageEvent.leadId),
+        eq(schema.lead.organizationId, schema.leadStageEvent.organizationId)
+      )
+    )
     .where(
       scoped(
         schema.leadStageEvent.organizationId,
@@ -259,7 +271,7 @@ async function serieTemporal(
           organizationId,
           gte(schema.lead.createdAt, start),
           lt(schema.lead.createdAt, end),
-          notLabContact(schema.lead.contactId)
+          notLabContact(schema.lead.organizationId, schema.lead.contactId)
         )
       )
       // GROUP BY 1 (posición), no la expresión repetida: `localDateExpr` lleva
@@ -279,7 +291,13 @@ async function serieTemporal(
             cents: sql<number>`coalesce(max(case when ${schema.lead.amountCents} is not null and coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency} then ${schema.lead.amountCents} else 0 end), 0)::int`,
           })
           .from(schema.leadStageEvent)
-          .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
+          .innerJoin(
+            schema.lead,
+            and(
+              eq(schema.lead.id, schema.leadStageEvent.leadId),
+              eq(schema.lead.organizationId, schema.leadStageEvent.organizationId)
+            )
+          )
           .where(
             scoped(
               schema.leadStageEvent.organizationId,
@@ -352,10 +370,19 @@ async function embudoCohorte(
         won: sql<number>`max(case when ${schema.leadStageEvent.toStageKind} = 'won' then 1 else 0 end)::int`,
       })
       .from(schema.leadStageEvent)
-      .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
+      .innerJoin(
+        schema.lead,
+        and(
+          eq(schema.lead.id, schema.leadStageEvent.leadId),
+          eq(schema.lead.organizationId, schema.leadStageEvent.organizationId)
+        )
+      )
       .leftJoin(
         schema.pipelineStage,
-        eq(schema.pipelineStage.id, schema.leadStageEvent.toStageId)
+        and(
+          eq(schema.pipelineStage.id, schema.leadStageEvent.toStageId),
+          eq(schema.pipelineStage.organizationId, schema.leadStageEvent.organizationId)
+        )
       )
       .where(
         scoped(
@@ -363,7 +390,7 @@ async function embudoCohorte(
           organizationId,
           gte(schema.lead.createdAt, start),
           lt(schema.lead.createdAt, end),
-          notLabContact(schema.leadStageEvent.contactId)
+          notLabContact(schema.leadStageEvent.organizationId, schema.leadStageEvent.contactId)
         )
       )
       .groupBy(schema.leadStageEvent.leadId),
@@ -437,7 +464,7 @@ async function tiemposPorEtapa(
         eq(schema.leadStageEvent.approximate, false),
         gte(schema.leadStageEvent.occurredAt, start),
         lt(schema.leadStageEvent.occurredAt, end),
-        notLabContact(schema.leadStageEvent.contactId)
+        notLabContact(schema.leadStageEvent.organizationId, schema.leadStageEvent.contactId)
       )
     );
 
@@ -520,13 +547,19 @@ async function pipelineVivo(
       otherCurrency: sql<number>`count(*) filter (where ${schema.lead.amountCents} is not null and not (${mismaMoneda}))::int`,
     })
     .from(schema.lead)
-    .innerJoin(schema.pipelineStage, eq(schema.pipelineStage.id, schema.lead.stageId))
+    .innerJoin(
+      schema.pipelineStage,
+      and(
+        eq(schema.pipelineStage.id, schema.lead.stageId),
+        eq(schema.pipelineStage.organizationId, schema.lead.organizationId)
+      )
+    )
     .where(
       scoped(
         schema.lead.organizationId,
         organizationId,
         eq(schema.pipelineStage.kind, "open"),
-        notLabContact(schema.lead.contactId)
+        notLabContact(schema.lead.organizationId, schema.lead.contactId)
       )
     );
 
