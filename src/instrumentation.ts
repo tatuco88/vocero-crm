@@ -15,7 +15,7 @@ export async function register(): Promise<void> {
     await checkMediaDir();
     await cleanupOrphanRuns();
     await encryptLegacySecrets();
-    resumeDispatch();
+    await resumeDispatch();
     resumeWebhooks();
   }
 }

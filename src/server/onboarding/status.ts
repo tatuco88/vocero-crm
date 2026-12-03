@@ -3,9 +3,8 @@ import { scoped } from "@/lib/db/tenant";
 import { estadoIaDe, mensajeDeEstado } from "@/lib/ai/provider";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { verifyCalendar } from "./calendar-verifiers";
-import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
+import { leerConfigCerebro } from "@/server/brains/connection";
 import { getBrainHealth } from "@/server/bot/status";
-import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
 
 /**
  * Qué le falta a esta instancia para que el agente conteste (issue #86).
@@ -112,7 +111,7 @@ export async function onboardingStatus(
           ? "Meta dejó de aceptar el token de WhatsApp: vuelve a conectar el número."
           : null,
     },
-    await pasoCerebro(organizationId, db),
+    await pasoCerebro(organizationId),
   ];
 
   if (agendaEnabled()) {
@@ -145,40 +144,25 @@ type Perfil = { name: string; instructions: string | null; enabled: boolean };
  * configurado y el `/health` del cerebro contesta.
  */
 async function pasoCerebro(
-  organizationId: string,
-  db: ReturnType<typeof getDb>
+  organizationId: string
 ): Promise<ReadinessStep> {
   const base = { key: "brain" as const, label: "Tu agente", href: null };
-  const [organization] = await db
-    .select({ slug: schema.organization.slug })
-    .from(schema.organization)
-    .where(scoped(schema.organization.id, organizationId))
-    .limit(1);
-  if (!puedeUsarCerebroGlobal(organization?.slug)) {
-    return {
-      ...base,
-      status: "pending",
-      nextAction:
-        "Por ahora, esta organización usa la Bandeja manual. La conexión de un cerebro propio llega en la fase siguiente.",
-      problem: null,
-    };
-  }
-  const despacho = leerConfigDespacho();
+  const despacho = await leerConfigCerebro(organizationId);
   if (!despacho.active) {
     return {
       ...base,
       status: "pending",
       nextAction:
-        "Levanta tu agente (Nea) al lado del CRM y pon BRAIN_DISPATCH_URL y BOT_API_KEY en el entorno",
+        "Conecta el cerebro de esta organización desde Ajustes → Cerebro",
       problem:
         despacho.problem === "url"
-          ? "BRAIN_DISPATCH_URL no es una dirección válida."
+          ? "La URL de despacho no es válida. Revisa Ajustes → Cerebro."
           : despacho.problem === "sin_llave"
-            ? "Falta BOT_API_KEY (16 caracteres o más): sin ella no se firma el despacho."
+            ? "Falta la llave del cerebro: revísala en Ajustes → Cerebro."
             : null,
     };
   }
-  const salud = await getBrainHealth(urlSaludCerebro() ?? undefined);
+  const salud = await getBrainHealth(despacho.healthUrl ?? undefined);
   if (salud && !salud.reachable) {
     return {
       ...base,

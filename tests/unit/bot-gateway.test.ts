@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOT_API_BUDGET, BOT_AUTH_FAILURES, requireBotKey } from "@/server/bot/auth";
+import { BOT_API_BUDGET, BOT_AUTH_FAILURES, withBotAuth } from "@/server/bot/auth";
 import { mergeFicha, normalizeFicha } from "@/server/bot/ficha";
 import { toHandoffReason } from "@/server/bot/handoff";
 import { resetRateLimit } from "@/lib/rate-limit";
 
+const claves = vi.hoisted(() => new Map<string, string>());
+vi.mock("@/server/brains/connection", () => ({
+  organizacionPorLlaveCerebro: async (key: string) => claves.get(key) ?? null,
+}));
+
 /** La puerta de toda la superficie `/api/bot/*`. */
 
 const KEY = "clave-de-servicio-larga-0123456789abcdef";
+const organizationHandler = withBotAuth(async (_req, organizationId) =>
+  Response.json({ organizationId })
+);
 
 function reqWith(key?: string): Request {
   return new Request("http://localhost/api/bot/context", {
@@ -14,39 +22,32 @@ function reqWith(key?: string): Request {
   });
 }
 
-describe("requireBotKey", () => {
+describe("withBotAuth", () => {
   beforeEach(() => {
-    vi.stubEnv("BOT_API_KEY", KEY);
+    claves.clear();
+    claves.set(KEY, "org_1");
     resetRateLimit();
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("key correcta → pasa (null)", () => {
-    expect(requireBotKey(reqWith(KEY))).toBeNull();
+  it("la llave selecciona su organización", async () => {
+    const response = await organizationHandler(reqWith(KEY));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ organizationId: "org_1" });
   });
 
-  it("key incorrecta → 401", () => {
-    const res = requireBotKey(reqWith("otra-clave-igual-de-larga-pero-mala!!"));
-    expect(res?.status).toBe(401);
+  it("key incorrecta → 401", async () => {
+    const res = await organizationHandler(reqWith("otra-clave-igual-de-larga-pero-mala!!"));
+    expect(res.status).toBe(401);
   });
 
-  it("sin header → 401", () => {
-    expect(requireBotKey(reqWith())?.status).toBe(401);
+  it("sin header → 401", async () => {
+    expect((await organizationHandler(reqWith())).status).toBe(401);
   });
 
-  it("sin BOT_API_KEY configurada → 401 SIEMPRE (aunque manden algo)", () => {
-    vi.stubEnv("BOT_API_KEY", "");
-    expect(requireBotKey(reqWith("cualquier-cosa"))?.status).toBe(401);
-  });
-
-  it("key demasiado corta configurada → 401 (no se acepta una key débil)", () => {
-    vi.stubEnv("BOT_API_KEY", "corta");
-    expect(requireBotKey(reqWith("corta"))?.status).toBe(401);
-  });
-
-  it("longitudes distintas no filtran información (401 uniforme)", () => {
-    const res = requireBotKey(reqWith("x"));
-    expect(res?.status).toBe(401);
+  it("rechaza credenciales desconocidas de longitud distinta de forma uniforme", async () => {
+    const res = await organizationHandler(reqWith("x"));
+    expect(res.status).toBe(401);
   });
 });
 
@@ -55,7 +56,7 @@ describe("requireBotKey", () => {
  * ANTES de autenticar, así que 600 requests anónimos por minuto dejaban al
  * cerebro en 429 y a los clientes sin respuesta.
  */
-describe("requireBotKey: límites (autentica primero, cuenta después)", () => {
+describe("withBotAuth: límites por organización y por IP", () => {
   const MALA = "clave-equivocada-del-mismo-largo-0000000";
 
   function desde(ip: string, key?: string): Request {
@@ -69,38 +70,39 @@ describe("requireBotKey: límites (autentica primero, cuenta después)", () => {
   }
 
   beforeEach(() => {
-    vi.stubEnv("BOT_API_KEY", KEY);
+    claves.clear();
+    claves.set(KEY, "org_1");
     resetRateLimit();
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("700 requests sin key desde una IP → el cerebro sigue en 200", () => {
+  it("700 requests fallidos desde una IP no consumen el presupuesto del tenant", async () => {
     const vistos = { 401: 0, 429: 0 };
     for (let i = 0; i < 700; i++) {
-      const s = requireBotKey(desde("203.0.113.9", i % 2 ? MALA : undefined))?.status;
+      const s = (await organizationHandler(desde("203.0.113.9", i % 2 ? MALA : undefined))).status;
       if (s === 401 || s === 429) vistos[s]++;
     }
     expect(vistos).toEqual({ 401: BOT_AUTH_FAILURES.max, 429: 700 - BOT_AUTH_FAILURES.max });
-    expect(requireBotKey(desde("198.51.100.7", KEY))).toBeNull();
+    expect((await organizationHandler(desde("198.51.100.7", KEY))).status).toBe(200);
     // Ni aunque comparta IP con quien inunda (mismo proxy, o "local").
-    expect(requireBotKey(desde("203.0.113.9", KEY))).toBeNull();
+    expect((await organizationHandler(desde("203.0.113.9", KEY))).status).toBe(200);
   });
 
-  it("las fallidas se frenan POR IP: 30 → 401, la 31 → 429; otra IP sigue en 401", () => {
+  it("las fallidas se frenan POR IP: 30 → 401, la 31 → 429; otra IP sigue en 401", async () => {
     for (let i = 0; i < BOT_AUTH_FAILURES.max; i++) {
-      expect(requireBotKey(desde("203.0.113.9", MALA))?.status).toBe(401);
+      expect((await organizationHandler(desde("203.0.113.9", MALA))).status).toBe(401);
     }
-    expect(requireBotKey(desde("203.0.113.9", MALA))?.status).toBe(429);
-    expect(requireBotKey(desde("192.0.2.1", MALA))?.status).toBe(401);
+    expect((await organizationHandler(desde("203.0.113.9", MALA))).status).toBe(429);
+    expect((await organizationHandler(desde("192.0.2.1", MALA))).status).toBe(401);
   });
 
-  it("el presupuesto del cerebro autenticado sigue aplicando", () => {
+  it("el presupuesto del cerebro autenticado sigue aplicando por organización", async () => {
     for (let i = 0; i < BOT_API_BUDGET.max; i++) {
-      expect(requireBotKey(desde("198.51.100.7", KEY))).toBeNull();
+      expect((await organizationHandler(desde("198.51.100.7", KEY))).status).toBe(200);
     }
-    expect(requireBotKey(desde("198.51.100.7", KEY))?.status).toBe(429);
+    expect((await organizationHandler(desde("198.51.100.7", KEY))).status).toBe(429);
     // Y los fallidos no se cuentan contra él: su respuesta sigue siendo 401.
-    expect(requireBotKey(desde("192.0.2.1"))?.status).toBe(401);
+    expect((await organizationHandler(desde("192.0.2.1"))).status).toBe(401);
   });
 });
 

@@ -131,6 +131,14 @@ con una `BOT_API_KEY` por la API de servicio: tu agente conversa a través del
 CRM, así que **el token de WhatsApp nunca sale de aquí** y todo queda en la
 bandeja como cualquier otra conversación.
 
+Cada organización configura su destino y llave en **Ajustes → Cerebro**. La
+llave se muestra una sola vez: autentica las llamadas de ese cerebro al CRM y
+firma los despachos que recibe. Las variables globales `BOT_API_KEY`,
+`BRAIN_DISPATCH_URL` y `BRAIN_HEALTH_URL` siguen funcionando únicamente como
+compatibilidad de la organización original (`principal`) hasta que se guarde
+o revoque una conexión desde la pantalla. Los negocios nuevos nunca heredan
+esas variables.
+
 Con docker compose, el par se levanta junto (la receta completa, con Coolify,
 está en [`docs/migrar-a-2.0.md`](docs/migrar-a-2.0.md#el-par-crm--nea)):
 
@@ -175,9 +183,10 @@ responden `401` y las siguientes `429` («Demasiados intentos fallidos»). Quien
 inunde la API sin llave no deja a tu bot sin servicio.
 
 **El CRM le pasa cada turno a tu agente (el despacho).** Tu agente no
-necesita recibir el webhook de Meta: con `BRAIN_DISPATCH_URL` (p. ej.
-`http://nea:8000/vocero/dispatch`), la misma `BOT_API_KEY` y el interruptor de
-la pantalla Agente encendido, el mensaje entra primero a la bandeja y el CRM
+necesita recibir el webhook de Meta: configura la URL de despacho y la llave
+propia en **Ajustes → Cerebro** (por ejemplo,
+`http://nea:8000/vocero/dispatch`) y enciende el interruptor de la pantalla
+Agente. El mensaje entra primero a la bandeja y el CRM
 le hace a tu agente un `POST` firmado con lo que el cliente escribió desde la
 última respuesta, junto, después de esperar a que termine su ráfaga. Tu agente
 contesta por `POST /api/bot/messages`. Es igual para WhatsApp, Instagram,
@@ -211,7 +220,9 @@ quién se le despacha, cuándo llegó el último turno y si alguno no llegó, y
 —con `BRAIN_HEALTH_URL`, p. ej. `http://nea:8000/health`— si está en línea,
 su versión y su modo. Sin agente, te dice que Vocero funciona como bandeja
 manual (es un aviso, no un error). Con el agente conectado y el interruptor
-apagado, te avisa que nadie está contestando.
+apagado, te avisa que nadie está contestando. Cada organización tiene su
+propia URL, llave y estado de salud; las variables globales solo sirven como
+compatibilidad para `principal` hasta que se guarde o revoque su conexión.
 
 ### 📅 Agenda con huecos reales (opcional, apagada por defecto)
 

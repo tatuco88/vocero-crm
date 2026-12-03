@@ -1372,6 +1372,51 @@ export const aiCredentials = pgTable(
   (t) => [uniqueIndex("ai_credentials_org_uq").on(t.organizationId)]
 );
 
+/**
+ * Conexión del cerebro externo de cada organización (roadmap multi-cliente,
+ * fase 3). La llave se cifra para firmar los despachos salientes y se indexa
+ * por hash para autenticar `/api/bot/*`. La fila vacía tras revocar es un
+ * tombstone que impide volver a activar por accidente el env heredado de
+ * `principal`.
+ */
+export const brainConnection = pgTable(
+  "brain_connection",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    dispatchUrl: text("dispatch_url"),
+    healthUrl: text("health_url"),
+    keyCipher: text("key_cipher"),
+    keyIv: text("key_iv"),
+    keyTag: text("key_tag"),
+    keyHash: text("key_hash"),
+    keyPrefix: text("key_prefix"),
+    keyLast4: text("key_last4"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at"),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (t) => [
+    uniqueIndex("brain_connection_org_uq").on(t.organizationId),
+    uniqueIndex("brain_connection_key_hash_uq")
+      .on(t.keyHash)
+      .where(sql`${t.keyHash} is not null`),
+    check(
+      "brain_connection_key_fields_check",
+      sql`(
+        (${t.keyCipher} is null and ${t.keyIv} is null and ${t.keyTag} is null
+          and ${t.keyHash} is null and ${t.keyPrefix} is null and ${t.keyLast4} is null)
+        or
+        (${t.keyCipher} is not null and ${t.keyIv} is not null and ${t.keyTag} is not null
+          and ${t.keyHash} is not null and ${t.keyPrefix} is not null and ${t.keyLast4} is not null)
+      )`
+    ),
+  ]
+);
+
 /* ============================================================
  * 021 — Despacho al cerebro
  * ============================================================ */

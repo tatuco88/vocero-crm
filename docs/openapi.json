@@ -34,11 +34,11 @@
         "responses": {
           "200": { "description": "Enviado (o guardado, en una de prueba)", "content": { "application/json": { "schema": { "type": "object", "properties": { "messageId": { "type": "string" }, "status": { "type": "string", "enum": ["sent"] } }, "required": ["messageId"] } } } },
           "404": { "$ref": "#/components/responses/NoEncontrada" },
-          "409": { "description": "`ai_paused`: una persona tomó la conversación (no insistas). `window_closed`: la ventana del canal cerró. `message_limit`: el canal no admite más hasta que el cliente escriba (TikTok). `sandbox_violation`: reservado. `no_org`. `dispatch_superado` (075): solo si mandaste `dispatchId` y `dropIfSuperseded`; el cliente volvió a escribir, calla y contesta el despacho siguiente.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "`ai_paused`: una persona tomó la conversación (no insistas). `window_closed`: la ventana del canal cerró. `message_limit`: el canal no admite más hasta que el cliente escriba (TikTok). `sandbox_violation`: reservado. `dispatch_superado` (075): solo si mandaste `dispatchId` y `dropIfSuperseded`; el cliente volvió a escribir, calla y contesta el despacho siguiente.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "422": { "$ref": "#/components/responses/Invalido" },
           "502": { "description": "El canal (Meta o Zernio) rechazó el envío.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         },
-        "x-codigos-409": ["ai_paused", "window_closed", "sandbox_violation", "message_limit", "no_org", "dispatch_superado"]
+        "x-codigos-409": ["ai_paused", "window_closed", "sandbox_violation", "message_limit", "dispatch_superado"]
       }
     },
     "/api/bot/profile": {
@@ -55,7 +55,7 @@
     "/api/bot/llm/{ruta}": {
       "post": {
         "summary": "El CRM piensa por el cerebro (proxy compatible con OpenAI)",
-        "description": "036 — Apunta el `base_url` de tu cliente de OpenAI a `{CRM}/api/bot/llm` con `BOT_API_KEY` como llave: el SDK llama a `/api/bot/llm/chat/completions`. El CRM reenvía el cuerpo TAL CUAL al proveedor de Ajustes → IA (o `OPENROUTER_*` de respaldo) con la llave del negocio y devuelve la respuesta del proveedor tal cual, con su código. La llave de IA nunca sale del CRM. Un 401 o 402 del proveedor pausa la llave en Ajustes → IA. Usa el modelo que dice `llm.model` del perfil.",
+        "description": "036 — Apunta el `base_url` de tu cliente de OpenAI a `{CRM}/api/bot/llm` con la llave de esta organización como `Authorization: Bearer`: el SDK llama a `/api/bot/llm/chat/completions`. El CRM reenvía el cuerpo TAL CUAL al proveedor de Ajustes → IA (o `OPENROUTER_*` de respaldo) con la llave del negocio y devuelve la respuesta del proveedor tal cual, con su código. La llave de IA nunca sale del CRM. Un 401 o 402 del proveedor pausa la llave en Ajustes → IA. Usa el modelo que dice `llm.model` del perfil.",
         "security": [{ "botKey": [] }, { "botBearer": [] }],
         "parameters": [
           { "name": "ruta", "in": "path", "required": true, "description": "Lo que el SDK añade a su `base_url`: `chat/completions` hoy. Comodín: puede llevar `/`.", "schema": { "type": "string" }, "examples": { "chat": { "value": "chat/completions" } } }
@@ -63,7 +63,7 @@
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "description": "El cuerpo de la API del proveedor (OpenAI-compatible). El CRM no lo interpreta." } } } },
         "responses": {
           "200": { "description": "La respuesta del proveedor, tal cual. Cualquier otro código del proveedor (400, 401, 429…) también pasa tal cual." },
-          "401": { "description": "Sin `BOT_API_KEY` válida (o el proveedor rechazó la llave del negocio: la respuesta es la suya y la llave queda pausada)." },
+          "401": { "description": "Sin la llave de esta organización (o el proveedor rechazó la llave del negocio: la respuesta es la suya y la llave queda pausada)." },
           "402": { "description": "`sin_credencial`: no hay proveedor de IA configurado, o la llave está pausada. El cerebro no tiene con qué pensar.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "409": { "$ref": "#/components/responses/SinOrganizacion" },
           "504": { "description": "`proveedor_sin_respuesta`: el proveedor no contestó en 120 s o no se pudo hablar con él. No pausa la llave.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
@@ -91,10 +91,10 @@
         "responses": {
           "200": { "description": "Hecho, o ya estaba ahí (`changed: false`)", "content": { "application/json": { "schema": { "type": "object", "required": ["ok", "changed", "lead"], "properties": { "ok": { "const": true }, "changed": { "type": "boolean" }, "lead": { "type": "object", "properties": { "id": { "type": "string" }, "stageName": { "type": "string" } } } } } } } },
           "404": { "description": "`not_found`: no existe la conversación. `sin_lead`: el contacto no tiene lead en el pipeline.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-          "409": { "description": "`ai_paused` (una persona tomó la conversación), `herramienta_apagada` (`etapa` no está en `tools`), `etapa_no_permitida` (hacia atrás, ganada o perdida; el mensaje lista las válidas) o `no_org`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "`ai_paused` (una persona tomó la conversación), `herramienta_apagada` (`etapa` no está en `tools`) o `etapa_no_permitida` (hacia atrás, ganada o perdida; el mensaje lista las válidas).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "422": { "description": "`etapa_desconocida` (el mensaje lista las válidas) o cuerpo inválido.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         },
-        "x-codigos-409": ["ai_paused", "herramienta_apagada", "etapa_no_permitida", "no_org"]
+        "x-codigos-409": ["ai_paused", "herramienta_apagada", "etapa_no_permitida"]
       }
     },
     "/api/bot/handoff": {
@@ -202,7 +202,7 @@
         "summary": "El CRM le despacha una ráfaga al cerebro",
         "description": "A `BRAIN_DISPATCH_URL`, firmado. Una ráfaga = lo que el cliente dijo desde la última respuesta (hasta 20 mensajes). Contesta 2xx en cuanto lo guardes y piensa después: el CRM espera 20 s. Deduplica por `dispatchId` (reintentos del mismo despacho) y por `messages[].id` (el mismo mensaje puede venir en dos despachos). Un cuerpo con `type` no es un turno: ver `olvido`.\n\n075 — La red de seguridad: si acusas recibo de un despacho y en 10 minutos no sale ninguna respuesta en esa conversación, el CRM te lo vuelve a mandar con `\"relaunch\": 1`, y luego con `2`. Son los mismos mensajes: contéstalos aunque ya los hayas leído. Si tras el segundo sigue sin respuesta, la conversación pasa a una persona con motivo `sin_respuesta`. No relanza un turno que solo trae cierres («gracias», «ok», 👍), ni con la IA en pausa, el agente apagado, fuera de la ventana del canal o en una conversación de prueba.",
         "parameters": [
-          { "name": "x-vocero-signature", "in": "header", "required": true, "description": "`sha256=` + HMAC-SHA256 hex del cuerpo CRUDO con `BOT_API_KEY`. Verifica antes de parsear.", "schema": { "type": "string" } },
+          { "name": "x-vocero-signature", "in": "header", "required": true, "description": "`sha256=` + HMAC-SHA256 hex del cuerpo CRUDO con la llave del cerebro de la organización del evento. Verifica antes de parsear.", "schema": { "type": "string" } },
           { "name": "x-vocero-dispatch-id", "in": "header", "required": true, "schema": { "type": "string" } },
           { "name": "x-vocero-organization", "in": "header", "required": true, "description": "Slug de la organización, o su id si no tiene.", "schema": { "type": "string" } }
         ],
@@ -230,8 +230,8 @@
   },
   "components": {
     "securitySchemes": {
-      "botKey": { "type": "apiKey", "in": "header", "name": "X-API-Key", "description": "`BOT_API_KEY` del CRM. Es también la llave con que el CRM firma el despacho." },
-      "botBearer": { "type": "http", "scheme": "bearer", "description": "036 — La misma `BOT_API_KEY`, como `Authorization: Bearer`: es lo que manda el SDK de OpenAI que apunta su `base_url` a `/api/bot/llm`. Vale en todas las rutas de `/api/bot/*`." }
+      "botKey": { "type": "apiKey", "in": "header", "name": "X-API-Key", "description": "Llave emitida en Ajustes → Cerebro para la organización. Es también la llave con que el CRM firma el despacho." },
+      "botBearer": { "type": "http", "scheme": "bearer", "description": "036 — La misma llave de la organización, como `Authorization: Bearer`: es lo que manda el SDK de OpenAI que apunta su `base_url` a `/api/bot/llm`. Vale en todas las rutas de `/api/bot/*`." }
     },
     "responses": {
       "NoEncontrada": { "description": "No existe la conversación.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },

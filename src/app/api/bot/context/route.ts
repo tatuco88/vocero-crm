@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { apiError } from "@/lib/api";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
+import { withBotAuth } from "@/server/bot/auth";
 import { serializeFicha } from "@/server/bot/ficha";
 import { findContactByIdentity } from "@/server/inbox/identity";
 import { isWindowOpen, windowRemainingMs } from "@/server/inbox/window";
@@ -36,15 +36,7 @@ export const dynamic = "force-dynamic";
  * `POST /api/bot/stage` (las abiertas después de la actual, en orden). Va
  * aquí y no en el perfil porque depende de la etapa de este momento.
  */
-export async function GET(req: Request) {
-  const denied = requireBotKey(req);
-  if (denied) return denied;
-
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return apiError(409, "no_org", "La instancia aún no tiene organización");
-  }
-
+const getContext = async (req: Request, organizationId: string) => {
   const url = new URL(req.url);
   const waIdentity =
     url.searchParams.get("identity") ?? url.searchParams.get("waIdentity");
@@ -181,3 +173,6 @@ export async function GET(req: Request) {
     ...(booking ? { booking } : {}),
   });
 }
+
+
+export const GET = withBotAuth(getContext);

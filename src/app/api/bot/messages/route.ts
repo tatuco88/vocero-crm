@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
+import { withBotAuth } from "@/server/bot/auth";
 import {
   cuerpoRespuesta,
   MENSAJE_SUPERADO,
@@ -28,15 +28,7 @@ export const dynamic = "force-dynamic";
  * hasta que el cliente escriba; hoy, el tope de TikTok) · dispatch_superado
  * (075: solo si el cerebro mandó `dispatchId` y `dropIfSuperseded`).
  */
-export async function POST(req: Request) {
-  const denied = requireBotKey(req);
-  if (denied) return denied;
-
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return apiError(409, "no_org", "La instancia aún no tiene organización");
-  }
-
+const sendMessage = async (req: Request, organizationId: string) => {
   const body = await parseBody(req, cuerpoRespuesta);
   if (!body.ok) return body.response;
 
@@ -132,3 +124,6 @@ export async function POST(req: Request) {
     throw err;
   }
 }
+
+
+export const POST = withBotAuth(sendMessage);

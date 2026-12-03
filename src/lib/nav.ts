@@ -107,6 +107,7 @@ export function settingsSections({
   tiktok = false,
   api = false,
   forms = false,
+  brain = false,
 }: {
   agenda?: boolean;
   /** 016 — "Anuncios" existe solo con la bandera ATRIBUCION. */
@@ -121,6 +122,8 @@ export function settingsSections({
   api?: boolean;
   /** 080 — Formularios públicos solo para quien puede configurar la instancia. */
   forms?: boolean;
+  /** 083 — Conexión del cerebro del negocio, solo para quien configura. */
+  brain?: boolean;
 }): SettingsSection[] {
   const canales: SettingsLink[] = [];
   // 023 — "Estado" reúne todos los canales; con WhatsApp solo no aporta nada
@@ -135,6 +138,7 @@ export function settingsSections({
 
   // #85 — el proveedor de IA se configura aquí; el entorno queda de respaldo.
   const agente: SettingsLink[] = [{ href: "/settings/ai", label: "IA" }];
+  if (brain) agente.push({ href: "/settings/brain", label: "Cerebro" });
   if (agenda) agente.push({ href: "/settings/calendar", label: "Agenda" });
 
   const negocio: SettingsLink[] = [

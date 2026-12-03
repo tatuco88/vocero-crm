@@ -11,10 +11,9 @@ import {
   type ClaveHerramienta,
 } from "@/lib/agent-roles";
 import { agendaEnabled } from "@/server/agenda/flag";
-import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
+import { leerConfigCerebro } from "@/server/brains/connection";
 import { getBrainHealth } from "@/server/bot/status";
 import { HORAS_REACTIVACION_MAX } from "@/server/inbox/reactivacion";
-import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
 
 
 export const GET = conSesion(async (session) => {
@@ -104,23 +103,15 @@ export const PUT = conSesion(async (session, req: Request) => {
 
 /** Por qué no se puede encender el agente, o `null` si hay cerebro sano. */
 async function problemaDelCerebro(organizationId: string): Promise<string | null> {
-  const [organization] = await getDb()
-    .select({ slug: schema.organization.slug })
-    .from(schema.organization)
-    .where(scoped(schema.organization.id, organizationId))
-    .limit(1);
-  if (!puedeUsarCerebroGlobal(organization?.slug)) {
-    return "La conexión del agente para esta organización se habilitará en la siguiente fase. Por ahora, usa la Bandeja manual.";
-  }
-  const despacho = leerConfigDespacho();
+  const despacho = await leerConfigCerebro(organizationId);
   if (!despacho.active) {
     return despacho.problem === "sin_llave"
-      ? "Falta BOT_API_KEY: sin ella el CRM no puede despacharle a tu agente."
+      ? "Falta la llave del cerebro. Abre Ajustes → Cerebro para revisar la conexión."
       : despacho.problem === "url"
-        ? "BRAIN_DISPATCH_URL no es una dirección válida."
-        : "No hay un agente conectado. Conéctalo (BRAIN_DISPATCH_URL) y vuelve a encenderlo.";
+        ? "La URL de despacho no es válida. Revisa Ajustes → Cerebro."
+        : "No hay un agente conectado. Configúralo en Ajustes → Cerebro y vuelve a encenderlo.";
   }
-  const salud = await getBrainHealth(urlSaludCerebro() ?? undefined);
+  const salud = await getBrainHealth(despacho.healthUrl ?? undefined);
   if (salud && !salud.reachable) {
     return `Tu agente (${despacho.host}) no contesta. Revisa que esté corriendo y vuelve a intentar.`;
   }

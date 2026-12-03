@@ -1,94 +1,78 @@
-import { timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { scoped } from "@/lib/db/tenant";
 import { apiError } from "@/lib/api";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 import { markBotSeen } from "@/server/bot/status";
+import { organizacionPorLlaveCerebro } from "@/server/brains/connection";
 import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
 
 /**
- * Autenticación de la API de servicio `/api/bot/*`.
- *
- * Esta superficie NO la consume el navegador: la consume un cerebro externo
- * (un microservicio propio del operador, en su mismo servidor) que quiere
- * conducir la conversación sin que el token de WhatsApp salga del CRM.
- * Header `X-API-Key` (o `Authorization: Bearer`) contra `BOT_API_KEY` (env),
- * comparación en tiempo constante. Sin `BOT_API_KEY` configurada, toda la superficie responde 401.
- *
- * Primero se autentica y DESPUÉS se cuenta. Antes había un solo cubo global
- * contado antes de mirar la key: 600 requests anónimos por minuto dejaban al
- * cerebro en 429 el resto de la ventana, y los clientes sin respuesta.
+ * Auth de `/api/bot/*`: la llave del cerebro selecciona su organización. El
+ * navegador nunca manda el tenant como autoridad; cada endpoint recibe el ID
+ * que devolvió esta puerta.
  */
 
-const MIN_KEY_LENGTH = 16;
-
-/** La superficie está abierta: hay `BOT_API_KEY` y no es débil. Una key
- *  corta equivale a no tenerla (todo responde 401). */
-export function isBotKeyConfigured(): boolean {
-  const key = process.env.BOT_API_KEY;
-  return typeof key === "string" && key.length >= MIN_KEY_LENGTH;
-}
-
-/**
- * Presupuesto del cerebro AUTENTICADO: 1200/min (20/s sostenidos). Nea hace
- * ~4-10 llamadas por turno de cliente (contexto, "escribiendo…", 1-3
- * mensajes y, cuando aplica, ficha, handoff, agenda o adjuntos): alcanza para
- * 120-300 turnos por minuto, por encima del pico de un solo negocio. Un
- * cerebro desbocado en un bucle queda en 20/s, carga que el monolito absorbe
- * sin que la bandeja lo note.
- */
 export const BOT_API_BUDGET = { windowMs: 60_000, max: 1200 };
-
-/**
- * Autenticaciones FALLIDAS por IP: 30/min, y luego 429. Jamás tocan el
- * presupuesto de arriba, y una key correcta pasa aunque su IP esté frenada:
- * detrás del mismo proxy (o sin proxy, donde todo es "local") el cerebro puede
- * compartir IP con quien inunda. Adivinar la key tampoco es el riesgo: mide
- * 16+ caracteres.
- */
 export const BOT_AUTH_FAILURES = { windowMs: 60_000, max: 30 };
 
-/**
- * 036 — La llave llega en `X-API-Key` o, para `/api/bot/llm`, como
- * `Authorization: Bearer`: es lo que manda el SDK de OpenAI del cerebro, que
- * apunta su `base_url` al CRM y no sabe de cabeceras propias.
- */
 function llaveDe(req: Request): string | null {
   const directa = req.headers.get("x-api-key");
   if (directa) return directa;
   const auth = req.headers.get("authorization");
-  const m = auth ? /^Bearer\s+(.+)$/i.exec(auth.trim()) : null;
-  return m?.[1] ?? null;
+  const match = auth ? /^Bearer\s+(.+)$/i.exec(auth.trim()) : null;
+  return match?.[1] ?? null;
 }
 
-export function requireBotKey(req: Request): Response | null {
-  if (!validBotKey(llaveDe(req))) {
-    const ip = clientIp(req.headers);
-    const fails = checkRateLimit(`bot-api-fail:${ip}`, BOT_AUTH_FAILURES);
-    return fails.allowed
-      ? apiError(401, "unauthorized", "No autorizado")
-      : apiError(429, "rate_limited", "Demasiados intentos fallidos");
-  }
-  // «Quién responde»: la única huella que deja el cerebro externo en el CRM.
-  // Se marca al autenticar, antes del presupuesto: un cerebro frenado por 429
-  // sigue siendo el que contesta.
-  markBotSeen();
-  const rl = checkRateLimit("bot-api", BOT_API_BUDGET);
-  if (!rl.allowed) return apiError(429, "rate_limited", "Demasiadas solicitudes");
-  return null;
+function rechazo(req: Request): Response {
+  const ip = clientIp(req.headers);
+  const fails = checkRateLimit(`bot-api-fail:${ip}`, BOT_AUTH_FAILURES);
+  return fails.allowed
+    ? apiError(401, "unauthorized", "No autorizado")
+    : apiError(429, "rate_limited", "Demasiados intentos fallidos");
 }
 
-function validBotKey(provided: string | null): boolean {
-  const expected = process.env.BOT_API_KEY;
-  if (!expected || !isBotKeyConfigured() || !provided) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+export function withBotAuth<Args extends unknown[]>(
+  handler: (req: Request, organizationId: string, ...args: Args) => Promise<Response>
+): (req: Request, ...args: Args) => Promise<Response> {
+  return async (req, ...args) => {
+    const organizationId = await organizacionPorLlaveCerebro(llaveDe(req) ?? "");
+    if (!organizationId) return rechazo(req);
+
+    // «Quién responde»: se marca tras autenticar, antes del presupuesto. Un
+    // cerebro frenado por 429 sigue siendo el que contesta esa organización.
+    markBotSeen(organizationId);
+    const limit = checkRateLimit(`bot-api:${organizationId}`, BOT_API_BUDGET);
+    if (!limit.allowed) return apiError(429, "rate_limited", "Demasiadas solicitudes");
+    return handler(req, organizationId, ...args);
+  };
+}
+
+/** Estado de la llave de servicio de esta organización, sin exponerla. */
+export async function isBotKeyConfigured(organizationId: string): Promise<boolean> {
+  const rows = await getDb()
+    .select({ keyHash: schema.brainConnection.keyHash, revokedAt: schema.brainConnection.revokedAt })
+    .from(schema.brainConnection)
+    .where(scoped(schema.brainConnection.organizationId, organizationId))
+    .limit(1);
+  if (rows[0]) return Boolean(rows[0].keyHash && !rows[0].revokedAt);
+  if (!puedeUsarCerebroGlobal(await slugDe(organizationId))) return false;
+  const key = process.env.BOT_API_KEY;
+  return Boolean(key && key.length >= 16);
+}
+
+async function slugDe(organizationId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ slug: schema.organization.slug })
+    .from(schema.organization)
+    .where(scoped(schema.organization.id, organizationId))
+    .limit(1);
+  return row?.slug ?? null;
 }
 
 /**
- * Compatibilidad temporal del cerebro global: hasta la fase 3, solo atiende
- * `principal`. Cada llamada vuelve a comprobar que siga activa.
+ * API v1/OAuth de instalación conserva su contexto legado en `principal`.
+ * `/api/bot/*` ya no usa esta función: resuelve por la llave individual.
  */
 let cachedOrgId: string | null = null;
 
@@ -98,12 +82,7 @@ export async function resolveInstanceOrg(): Promise<string | null> {
     const [cached] = await db
       .select({ id: schema.organization.id, slug: schema.organization.slug })
       .from(schema.organization)
-      .where(
-        and(
-          eq(schema.organization.id, cachedOrgId),
-          eq(schema.organization.status, "active")
-        )
-      )
+      .where(and(eq(schema.organization.id, cachedOrgId), eq(schema.organization.status, "active")))
       .limit(1);
     if (cached && puedeUsarCerebroGlobal(cached.slug)) return cached.id;
     cachedOrgId = null;
@@ -111,12 +90,7 @@ export async function resolveInstanceOrg(): Promise<string | null> {
   const rows = await db
     .select({ id: schema.organization.id, slug: schema.organization.slug })
     .from(schema.organization)
-    .where(
-      and(
-        eq(schema.organization.slug, "principal"),
-        eq(schema.organization.status, "active")
-      )
-    )
+    .where(and(eq(schema.organization.slug, "principal"), eq(schema.organization.status, "active")))
     .limit(1);
   const principal = rows.find((organization) => puedeUsarCerebroGlobal(organization.slug));
   cachedOrgId = principal?.id ?? null;

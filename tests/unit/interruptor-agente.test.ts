@@ -57,6 +57,9 @@ vi.mock("@/server/dispatch/worker", () => ({ iniciarWorker: () => {}, programarT
 const getBrainHealth = vi.hoisted(() => vi.fn());
 vi.mock("@/server/bot/status", () => ({ getBrainHealth }));
 
+const leerConfigCerebro = vi.hoisted(() => vi.fn());
+vi.mock("@/server/brains/connection", () => ({ leerConfigCerebro }));
+
 vi.mock("@/lib/auth/session", () => ({
   UnauthorizedError: class UnauthorizedError extends Error {},
   requireSession: async () => ({ userId: "usr_1", organizationId: "org_1", role: "owner" }),
@@ -74,9 +77,15 @@ beforeEach(() => {
   encolarDespacho.mockClear();
   mostrarEscribiendo.mockClear();
   getBrainHealth.mockReset();
-  vi.stubEnv("BRAIN_DISPATCH_URL", "");
-  vi.stubEnv("BRAIN_HEALTH_URL", "");
-  vi.stubEnv("BOT_API_KEY", "");
+  leerConfigCerebro.mockReset();
+  leerConfigCerebro.mockResolvedValue({
+    active: true,
+    url: "http://nea:8000/vocero/dispatch",
+    host: "nea:8000",
+    secret: LLAVE,
+    healthUrl: "http://nea:8000/health",
+    source: "organization",
+  });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -144,24 +153,35 @@ const encender = (enabled: boolean) =>
 
 describe("PUT /api/agent/profile {enabled}", () => {
   it("sin cerebro configurado → 409 sin_cerebro y no se guarda", async () => {
+    leerConfigCerebro.mockResolvedValue({
+      active: false,
+      host: null,
+      problem: null,
+      healthUrl: null,
+      source: null,
+    });
     const res = await encender(true);
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error.code).toBe("sin_cerebro");
-    expect(body.error.message).toMatch(/BRAIN_DISPATCH_URL/);
+    expect(body.error.message).toMatch(/Ajustes → Cerebro/);
     expect(updates).toHaveLength(0);
   });
 
-  it("sin BOT_API_KEY → 409 que lo dice", async () => {
-    vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch");
+  it("sin llave configurada → 409 que lo dice", async () => {
+    leerConfigCerebro.mockResolvedValue({
+      active: false,
+      host: "nea:8000",
+      problem: "sin_llave",
+      healthUrl: null,
+      source: "organization",
+    });
     const res = await encender(true);
     expect(res.status).toBe(409);
-    expect((await res.json()).error.message).toMatch(/BOT_API_KEY/);
+    expect((await res.json()).error.message).toMatch(/llave/);
   });
 
   it("configurado pero el /health no contesta → 409", async () => {
-    vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch");
-    vi.stubEnv("BOT_API_KEY", LLAVE);
     getBrainHealth.mockResolvedValue({ reachable: false, host: "nea:8000", checkedAt: "", problem: "network" });
     const res = await encender(true);
     expect(res.status).toBe(409);
@@ -170,8 +190,6 @@ describe("PUT /api/agent/profile {enabled}", () => {
   });
 
   it("configurado y sano → se enciende", async () => {
-    vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch");
-    vi.stubEnv("BOT_API_KEY", LLAVE);
     getBrainHealth.mockResolvedValue({ reachable: true, host: "nea:8000", checkedAt: "" });
     const res = await encender(true);
     expect(res.status).toBe(200);

@@ -19,6 +19,9 @@ vi.mock("@/lib/ai/provider", async (importOriginal) => ({
 const getBrainHealth = vi.hoisted(() => vi.fn());
 vi.mock("@/server/bot/status", () => ({ getBrainHealth }));
 
+const leerConfigCerebro = vi.hoisted(() => vi.fn());
+vi.mock("@/server/brains/connection", () => ({ leerConfigCerebro }));
+
 import { onboardingStatus } from "@/server/onboarding/status";
 import { verifyCalendar, hasWeeklyHours } from "@/server/onboarding/calendar-verifiers";
 
@@ -46,10 +49,16 @@ beforeEach(() => {
   rows.clear();
   rows.set(schema.organization, [{ slug: "principal", status: "active" }]);
   vi.stubEnv("AGENDA", "");
-  vi.stubEnv("BRAIN_DISPATCH_URL", "");
-  vi.stubEnv("BRAIN_HEALTH_URL", "");
   getBrainHealth.mockReset();
   getBrainHealth.mockResolvedValue(null);
+  leerConfigCerebro.mockReset();
+  leerConfigCerebro.mockResolvedValue({
+    active: false,
+    host: null,
+    problem: null,
+    healthUrl: null,
+    source: null,
+  });
   estadoIaDe.mockResolvedValue({ activa: false, motivo: "sin_configurar" });
   rows.set(schema.agentProfile, [{ name: "Asistente", instructions: null, enabled: false }]);
 });
@@ -84,24 +93,33 @@ describe("una instancia recién instalada", () => {
 });
 
 describe("036 — «Conecta tu agente»", () => {
-  const LLAVE = "k".repeat(32);
-
-  it("sin BRAIN_DISPATCH_URL está pendiente y dice qué poner, sin «problema»", async () => {
+  it("sin conexión está pendiente y dice dónde configurarla, sin «problema»", async () => {
     const s = await paso("brain");
     expect(s).toMatchObject({ status: "pending", problem: null });
-    expect(s?.nextAction).toMatch(/BRAIN_DISPATCH_URL/);
+    expect(s?.nextAction).toMatch(/Ajustes → Cerebro/);
     expect(getBrainHealth).not.toHaveBeenCalled();
   });
 
-  it("sin BOT_API_KEY lo dice como problema", async () => {
-    vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch");
-    vi.stubEnv("BOT_API_KEY", "");
-    expect((await paso("brain"))?.problem).toMatch(/BOT_API_KEY/);
+  it("sin llave lo dice como problema", async () => {
+    leerConfigCerebro.mockResolvedValue({
+      active: false,
+      host: "nea:8000",
+      problem: "sin_llave",
+      healthUrl: null,
+      source: "organization",
+    });
+    expect((await paso("brain"))?.problem).toMatch(/llave/);
   });
 
   it("configurado y con el /health en línea → listo; le pregunta al /health del mismo origen", async () => {
-    vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch");
-    vi.stubEnv("BOT_API_KEY", LLAVE);
+    leerConfigCerebro.mockResolvedValue({
+      active: true,
+      url: "http://nea:8000/vocero/dispatch",
+      host: "nea:8000",
+      secret: "vbk_secreta",
+      healthUrl: "http://nea:8000/health",
+      source: "organization",
+    });
     getBrainHealth.mockResolvedValue({ reachable: true, host: "nea:8000", checkedAt: "", version: "2.0.0" });
     const s = await paso("brain");
     expect(s).toMatchObject({ status: "ready", problem: null });
@@ -110,8 +128,14 @@ describe("036 — «Conecta tu agente»", () => {
   });
 
   it("configurado pero el /health no contesta → pendiente con el motivo", async () => {
-    vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch");
-    vi.stubEnv("BOT_API_KEY", LLAVE);
+    leerConfigCerebro.mockResolvedValue({
+      active: true,
+      url: "http://nea:8000/vocero/dispatch",
+      host: "nea:8000",
+      secret: "vbk_secreta",
+      healthUrl: "http://nea:8000/health",
+      source: "organization",
+    });
     getBrainHealth.mockResolvedValue({ reachable: false, host: "nea:8000", checkedAt: "", problem: "network" });
     const s = await paso("brain");
     expect(s?.status).toBe("pending");

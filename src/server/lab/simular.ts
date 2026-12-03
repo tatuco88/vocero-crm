@@ -2,7 +2,7 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
-import { leerConfigDespacho } from "@/server/brains/config";
+import { leerConfigCerebro } from "@/server/brains/connection";
 import { olvidar, turnoPorDespacho } from "./runner";
 
 /**
@@ -61,7 +61,7 @@ export async function simular(input: {
   history: LineaHistorial[];
   contactName?: string;
 }): Promise<ResultadoSimulacion> {
-  if (!leerConfigDespacho().active) {
+  if (!(await leerConfigCerebro(input.organizationId)).active) {
     return {
       ok: false,
       code: "sin_cerebro",

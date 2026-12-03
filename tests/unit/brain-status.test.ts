@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrainDispatchDto, BrainHealthDto } from "@/lib/brain-status";
 import {
   SIN_DESPACHO,
@@ -11,7 +11,6 @@ import {
   haceCuanto,
 } from "@/lib/brain-status";
 import { resetRateLimit } from "@/lib/rate-limit";
-import { isBotKeyConfigured, requireBotKey } from "@/server/bot/auth";
 import {
   BRAIN_HEALTH_TTL_MS,
   EXTERNAL_SEEN_WINDOW_MS,
@@ -173,41 +172,24 @@ describe("textos compartidos", () => {
   });
 });
 
-describe("la última llamada del cerebro externo (requireBotKey)", () => {
-  const KEY = "clave-de-servicio-larga-0123456789abcdef";
-  const req = (key?: string) =>
-    new Request("http://localhost/api/bot/context", {
-      headers: key ? { "x-api-key": key } : {},
-    });
-
+describe("la última llamada del cerebro externo por organización", () => {
   beforeEach(() => {
-    vi.stubEnv("BOT_API_KEY", KEY);
     resetRateLimit();
     resetBrainStatusState();
   });
-  afterEach(() => vi.unstubAllEnvs());
 
-  it("solo una llamada autenticada la anota", () => {
-    expect(botLastSeenAt()).toBeNull();
-    expect(requireBotKey(req())?.status).toBe(401);
-    expect(requireBotKey(req("otra-clave-igual-de-larga-pero-mala!!"))?.status).toBe(401);
-    expect(botLastSeenAt()).toBeNull();
+  it("la actividad queda separada por organización", () => {
+    expect(botLastSeenAt("org_1")).toBeNull();
+    expect(botLastSeenAt("org_2")).toBeNull();
     const antes = Date.now();
-    expect(requireBotKey(req(KEY))).toBeNull();
-    expect(botLastSeenAt()!.getTime()).toBeGreaterThanOrEqual(antes);
+    markBotSeen("org_1");
+    expect(botLastSeenAt("org_1")!.getTime()).toBeGreaterThanOrEqual(antes);
+    expect(botLastSeenAt("org_2")).toBeNull();
   });
 
   it("vive en memoria del proceso (compartida entre rutas)", () => {
-    markBotSeen(HACE_3_MIN.getTime());
-    expect(botLastSeenAt()?.toISOString()).toBe(HACE_3_MIN.toISOString());
-  });
-
-  it("una key corta equivale a no tener llave", () => {
-    expect(isBotKeyConfigured()).toBe(true);
-    vi.stubEnv("BOT_API_KEY", "corta");
-    expect(isBotKeyConfigured()).toBe(false);
-    vi.stubEnv("BOT_API_KEY", "");
-    expect(isBotKeyConfigured()).toBe(false);
+    markBotSeen("org_1", HACE_3_MIN.getTime());
+    expect(botLastSeenAt("org_1")?.toISOString()).toBe(HACE_3_MIN.toISOString());
   });
 });
 
@@ -470,5 +452,22 @@ describe("getBrainHealth (caché de 15 s)", () => {
     ]);
     expect(c.llamadas()).toBe(1);
     expect(rs.every((r) => r?.reachable === true)).toBe(true);
+  });
+
+  it("mantiene el estado de salud separado para cada URL de organización", async () => {
+    const fetchA = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, version: "cerebro-a" }), { status: 200 })
+    );
+    const fetchB = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, version: "cerebro-b" }), { status: 200 })
+    );
+    const a = await getBrainHealth("http://brain-a.test/health", { fetchImpl: fetchA });
+    const b = await getBrainHealth("http://brain-b.test/health", { fetchImpl: fetchB });
+    const cachedA = await getBrainHealth("http://brain-a.test/health", { fetchImpl: fetchA });
+    expect(a?.version).toBe("cerebro-a");
+    expect(b?.version).toBe("cerebro-b");
+    expect(cachedA?.version).toBe("cerebro-a");
+    expect(fetchA).toHaveBeenCalledTimes(1);
+    expect(fetchB).toHaveBeenCalledTimes(1);
   });
 });

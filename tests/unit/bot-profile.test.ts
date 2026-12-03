@@ -23,7 +23,15 @@ vi.mock("@/lib/db", async (importOriginal) => {
 
 vi.mock("@/server/bot/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/bot/auth")>();
-  return { ...actual, resolveInstanceOrg: async () => "org_1" };
+  return {
+    ...actual,
+    withBotAuth: (handler: (req: Request, organizationId: string) => Promise<Response>) =>
+      async (req: Request) => {
+        const key = req.headers.get("x-api-key");
+        if (!key || key !== process.env.BOT_API_KEY) return new Response(null, { status: 401 });
+        return handler(req, "org_1");
+      },
+  };
 });
 
 /** Perfil del agente + knowledge base vía la API de servicio `/api/bot/*`. */

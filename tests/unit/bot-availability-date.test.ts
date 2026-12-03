@@ -44,8 +44,8 @@ vi.mock("@/server/agenda/flag", () => ({
 }));
 
 vi.mock("@/server/bot/auth", () => ({
-  requireBotKey: () => null,
-  resolveInstanceOrg: async () => "org_1",
+  withBotAuth: (handler: (req: Request, organizationId: string) => Promise<Response>) =>
+    (req: Request) => handler(req, "org_1"),
 }));
 
 vi.mock("@/lib/db", async () => {

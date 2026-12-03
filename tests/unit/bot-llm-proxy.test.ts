@@ -18,7 +18,13 @@ const marcarEstadoPorRespuesta = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("@/server/ai/credentials", () => ({ marcarEstadoPorRespuesta }));
 vi.mock("@/server/bot/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/bot/auth")>()),
-  resolveInstanceOrg: async () => "org_1",
+  withBotAuth: (handler: (req: Request, organizationId: string, ...args: unknown[]) => Promise<Response>) =>
+    async (req: Request, ...args: unknown[]) => {
+      const direct = req.headers.get("x-api-key");
+      const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+      if ((direct ?? bearer) !== process.env.BOT_API_KEY) return new Response(null, { status: 401 });
+      return handler(req, "org_1", ...args);
+    },
 }));
 
 import { POST } from "@/app/api/bot/llm/[...ruta]/route";

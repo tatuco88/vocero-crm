@@ -4,7 +4,7 @@ import { encolarDespacho, ventanaCoalesceMs, ventanaLargaMs } from "@/server/dis
 import { ventanaParaMensaje } from "@/server/dispatch/ventana";
 import { mostrarEscribiendo } from "@/server/whatsapp/escribiendo";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
-import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
+import { leerConfigCerebro } from "@/server/brains/connection";
 
 /**
  * 021 — El enganche de la ingesta: un mensaje entrante real ya está en la
@@ -26,7 +26,7 @@ export async function despacharAlCerebro(
 ): Promise<void> {
   try {
     const [organization] = await getDb()
-      .select({ slug: schema.organization.slug, status: schema.organization.status })
+      .select({ status: schema.organization.status })
       .from(schema.organization)
       .where(
         and(
@@ -35,8 +35,7 @@ export async function despacharAlCerebro(
         )
       )
       .limit(1);
-    // Hasta la fase 3, el despacho global solo pertenece al tenant original.
-    if (!puedeUsarCerebroGlobal(organization?.slug)) return;
+    if (!organization) return;
 
     const [conv] = await getDb()
       .select({
@@ -68,6 +67,7 @@ export async function despacharAlCerebro(
       .where(eq(schema.agentProfile.organizationId, organizationId))
       .limit(1);
     if (!perfil?.enabled) return;
+    if (!(await leerConfigCerebro(organizationId)).active) return;
 
     // 025 — El despacho anota qué entrante lo provoca: es lo que le debe al
     // cerebro, aunque después la conversación tenga una respuesta.

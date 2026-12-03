@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { apiError } from "@/lib/api";
 import { scoped } from "@/lib/db/tenant";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
+import { withBotAuth } from "@/server/bot/auth";
 import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
 import { addDaysISO, todayInTz } from "@/lib/time/slots";
 import {
@@ -50,18 +50,10 @@ function clamp(raw: string | null, l: { min: number; max: number; def: number })
   return Math.max(l.min, Math.min(l.max, Math.round(n)));
 }
 
-export async function GET(req: Request) {
+const getAvailability = withBotAuth(async (req: Request, organizationId: string) => {
   // La bandera se evalúa ANTES que la llave: si esta instancia no tiene
   // agenda, el endpoint no existe — no hay nada que autenticar.
   if (!agendaEnabled()) return agendaDisabledResponse();
-
-  const denied = requireBotKey(req);
-  if (denied) return denied;
-
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return apiError(409, "no_org", "La instancia aún no tiene organización");
-  }
 
   const url = new URL(req.url);
   const conversationId = url.searchParams.get("conversationId");
@@ -150,6 +142,12 @@ export async function GET(req: Request) {
     diasConAgenda: daysWithAgenda(slots),
     query,
   });
+});
+
+export async function GET(req: Request) {
+  // La bandera sigue ocultando el endpoint antes de exigir credenciales.
+  if (!agendaEnabled()) return agendaDisabledResponse();
+  return getAvailability(req);
 }
 
 /** YYYY-MM-DD que además existe en el calendario (nada de 2026-02-31). */

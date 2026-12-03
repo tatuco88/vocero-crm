@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
+import { withBotAuth } from "@/server/bot/auth";
 import { upsertFicha } from "@/server/bot/ficha";
 
 export const dynamic = "force-dynamic";
@@ -20,15 +20,7 @@ const bodySchema = z.object({
  * Devuelve la ficha COMPLETA resultante, no solo el parche, para que el bot no
  * tenga que llevar su propia copia sincronizada.
  */
-export async function PUT(req: Request) {
-  const denied = requireBotKey(req);
-  if (denied) return denied;
-
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return apiError(409, "no_org", "La instancia aún no tiene organización");
-  }
-
+const updateFicha = async (req: Request, organizationId: string) => {
   const body = await parseBody(req, bodySchema);
   if (!body.ok) return body.response;
 
@@ -53,3 +45,6 @@ export async function PUT(req: Request) {
   if (!result) return apiError(404, "not_found", "Contacto no encontrado");
   return Response.json(result);
 }
+
+
+export const PUT = withBotAuth(updateFicha);

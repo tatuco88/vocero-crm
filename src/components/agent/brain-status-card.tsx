@@ -57,9 +57,14 @@ export function BrainStatusCard({
         {status.warning === "sin_cerebro" && (
           <Callout tone="info" icon={Info} title="Sin agente conectado">
             Vocero funciona como bandeja manual: tus clientes reciben lo que
-            contestes tú. Para que un agente conteste, levántalo al lado del CRM
-            y pon <Env>BRAIN_DISPATCH_URL</Env> y <Env>BOT_API_KEY</Env> en el
-            entorno.{" "}
+            contestes tú. Conecta la URL y la llave de esta organización desde{" "}
+            <a
+              href="/settings/brain"
+              className="font-medium text-brand-text underline underline-offset-2 hover:text-brand"
+            >
+              Ajustes → Cerebro
+            </a>
+            .{" "}
             <a
               href={GUIA_DEL_PAR_URL}
               target="_blank"
@@ -154,14 +159,14 @@ function externalView(s: BrainStatusDto, now: number): RowView {
       : {
           tone: "warn",
           headline: capitalize(parts.join(" · ")),
-          detail: "Al CRM le falta BOT_API_KEY: no puede contestar por la API.",
+          detail: "Falta la llave de esta organización. Revisa Ajustes → Cerebro.",
         };
   }
   if (health?.problem === "config") {
     return {
       tone: "warn",
       headline: "No se puede consultar su estado",
-      detail: `BRAIN_HEALTH_URL no es una URL http:// o https:// válida (p. ej. http://nea:8000/health): corrígela y vuelve a desplegar el CRM.${
+      detail: `La URL de salud no es válida: corrígela en Ajustes → Cerebro.${
         keyConfigured ? ` ${capitalize(llamada)}.` : ""
       }`,
     };
@@ -188,14 +193,14 @@ function dispatchView(d: BrainDispatchDto, now: number): RowView {
     return {
       tone: "warn",
       headline: "No se puede despachar",
-      detail: `BRAIN_DISPATCH_URL no es una URL http:// o https:// válida, o lleva usuario y clave (p. ej. http://nea:8000/vocero/dispatch): corrígela y vuelve a desplegar el CRM. ${mientras}`,
+      detail: `La URL de despacho no es válida: corrígela en Ajustes → Cerebro. ${mientras}`,
     };
   }
   if (d.problem === "sin_llave") {
     return {
       tone: "warn",
       headline: "No se puede despachar",
-      detail: `Falta BOT_API_KEY (mínimo 16 caracteres): con ella se firma cada turno y contesta el cerebro. ${mientras}`,
+      detail: `Falta la llave del cerebro de esta organización. Revísala en Ajustes → Cerebro. ${mientras}`,
     };
   }
   const espera =
@@ -324,10 +329,4 @@ function Callout({
       </div>
     </div>
   );
-}
-
-/** El nombre de una variable, entero: partido a media palabra en el móvil no
- *  se puede copiar ni reconocer. */
-function Env({ children }: { children: React.ReactNode }) {
-  return <code className="whitespace-nowrap font-mono text-[0.92em]">{children}</code>;
 }

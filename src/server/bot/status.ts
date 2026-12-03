@@ -37,26 +37,30 @@ type HealthCacheEntry = {
 };
 
 // En globalThis: los módulos pueden evaluarse más de una vez (una por ruta en
-// dev) y la última llamada la anota `requireBotKey`, en otra ruta.
+// dev) y la última llamada la anota `withBotAuth`, en otra ruta.
 const globalForBrain = globalThis as unknown as {
-  __voceroBotLastSeen?: number;
-  __voceroBrainHealth?: HealthCacheEntry;
+  __voceroBotLastSeen?: Map<string, number>;
+  __voceroBrainHealth?: Map<string, HealthCacheEntry>;
 };
 
-/** La anota `requireBotKey` en cada llamada autenticada. Solo memoria: se
+/** La anota `withBotAuth` en cada llamada autenticada. Solo memoria: se
  *  pierde al reiniciar, y la UI lo dice («desde el último arranque»). */
-export function markBotSeen(now: number = Date.now()): void {
-  globalForBrain.__voceroBotLastSeen = now;
+export function markBotSeen(organizationId: string, now: number = Date.now()): void {
+  const seen = globalForBrain.__voceroBotLastSeen ?? new Map<string, number>();
+  seen.set(organizationId, now);
+  globalForBrain.__voceroBotLastSeen = seen;
 }
 
-export function botLastSeenAt(): Date | null {
-  const t = globalForBrain.__voceroBotLastSeen;
+export function botLastSeenAt(organizationId: string): Date | null {
+  const t = globalForBrain.__voceroBotLastSeen?.get(organizationId);
   return typeof t === "number" ? new Date(t) : null;
 }
 
 /** Solo para tests. */
 export function resetBrainStatusState(): void {
+  globalForBrain.__voceroBotLastSeen?.clear();
   delete globalForBrain.__voceroBotLastSeen;
+  globalForBrain.__voceroBrainHealth?.clear();
   delete globalForBrain.__voceroBrainHealth;
 }
 
@@ -208,8 +212,9 @@ export async function getBrainHealth(
 ): Promise<BrainHealthDto | null> {
   if (!rawUrl) return null;
   const clock = opts.clock ?? Date.now;
-  const cached = globalForBrain.__voceroBrainHealth;
-  if (cached && cached.url === rawUrl && clock() < cached.expiresAt) {
+  const cache = (globalForBrain.__voceroBrainHealth ??= new Map());
+  const cached = cache.get(rawUrl);
+  if (cached && clock() < cached.expiresAt) {
     return cached.pending;
   }
   const entry: HealthCacheEntry = {
@@ -218,9 +223,12 @@ export async function getBrainHealth(
     expiresAt: Number.POSITIVE_INFINITY,
     pending: fetchBrainHealth(rawUrl, opts),
   };
-  globalForBrain.__voceroBrainHealth = entry;
+  cache.set(rawUrl, entry);
   const result = await entry.pending;
   entry.expiresAt = clock() + (opts.ttlMs ?? BRAIN_HEALTH_TTL_MS);
+  for (const [url, value] of cache) {
+    if (url !== rawUrl && value.expiresAt < clock()) cache.delete(url);
+  }
   return result;
 }
 

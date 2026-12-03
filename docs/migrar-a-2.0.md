@@ -38,6 +38,11 @@ BOT_API_KEY=            # openssl rand -hex 32 (pnpm init-env ya la genera)
 (`http://nea:8000`). Para no usar agente (bandeja manual), déjalas vacías en el
 `.env`: `BRAIN_DISPATCH_URL=` y `BRAIN_HEALTH_URL=`.
 
+En versiones multi-organización, esas tres variables globales solo conservan
+compatibilidad para la organización original (`principal`). Los dueños
+configuran cada cerebro desde **Ajustes → Cerebro**; al guardar la conexión de
+`principal`, el CRM importa y cifra su llave heredada sin volver a mostrarla.
+
 Y levanta el par:
 
 ```bash

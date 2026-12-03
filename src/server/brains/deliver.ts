@@ -15,7 +15,7 @@ import {
   type MensajeParaEvento,
   type ResultadoEntrega,
 } from "@/server/brains/contract";
-import { leerConfigDespacho } from "@/server/brains/config";
+import { leerConfigCerebro } from "@/server/brains/connection";
 import type { FilaDespacho } from "@/server/dispatch/outbox";
 import { isWindowOpen, windowExpiresAt } from "@/server/inbox/window";
 import { windowMsFor } from "@/server/channels/capabilities";
@@ -370,13 +370,12 @@ export async function avisarOlvido(
     fetchImpl?: typeof fetch;
   } = {}
 ): Promise<ResultadoOlvido> {
-  const config = leerConfigDespacho();
   const destino =
     opts.destino !== undefined
       ? opts.destino
-      : config.active
-        ? { url: config.url, secret: config.secret }
-        : null;
+      : await leerConfigCerebro(evento.organization.id).then((config) =>
+          config.active ? { url: config.url, secret: config.secret } : null
+        );
   if (!destino) return "no_aplica";
 
   // Se serializa UNA vez y se firma ese string, igual que un despacho.

@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import postgres from "postgres";
+import { chromium } from "playwright";
 
 const BASE = process.env.APP_BASE_URL ?? "http://localhost:3000";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -69,6 +70,9 @@ function client(ip) {
       const data = await response.json().catch(() => null);
       return { response, data };
     },
+    cookiesForBrowser() {
+      return [...cookies].map(([name, value]) => ({ name, value, url: BASE }));
+    },
   };
 }
 
@@ -76,6 +80,90 @@ async function expectStatus(who, method, path, body, expected, label) {
   const { response, data } = await who.request(path, { method, body });
   check(label, response.status === expected, `HTTP ${response.status}, esperado ${expected}`);
   return { response, data };
+}
+
+async function verificarPantallaCerebro() {
+  let browser;
+  try {
+    try {
+      browser = await chromium.launch();
+    } catch {
+      const { existsSync } = await import("node:fs");
+      const candidatos = [
+        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+        "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      ];
+      const executablePath = candidatos.find((path) => existsSync(path));
+      browser = await chromium.launch(executablePath ? { executablePath } : {});
+    }
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addCookies(admin.cookiesForBrowser());
+    // El stream SSE no interviene en la pantalla y consume una conexión del
+    // servidor durante el self-test.
+    await context.route("**/api/events*", (route) => route.abort());
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const response = await page.goto(`${BASE}/settings/brain`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Conexión del cerebro" }).waitFor({ state: "visible" });
+    const desktopOk =
+      response?.status() === 200 &&
+      new URL(page.url()).pathname === "/settings/brain" &&
+      (await page.getByRole("heading", { name: "Conexión del cerebro" }).count()) === 1 &&
+      (await page.getByLabel("URL de despacho").isVisible()) &&
+      (await page.getByRole("button", { name: "Guardar conexión" }).isVisible());
+    check("Ajustes → Cerebro carga y muestra controles en escritorio", desktopOk);
+
+    await page.getByLabel("URL de despacho").fill("http://brain-a.test/vocero/dispatch");
+    await page.getByRole("button", { name: "Guardar conexión" }).click();
+    const secret = page.getByLabel("Llave nueva del cerebro");
+    await secret.waitFor({ state: "visible" });
+    const generatedKey = await secret.inputValue();
+    check("la interfaz muestra una llave nueva una sola vez", generatedKey.startsWith("vbk_") && generatedKey.length > 30);
+
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
+    await page.getByRole("button", { name: "Copiar llave" }).click();
+    await page.getByRole("button", { name: "Copiada" }).waitFor({ state: "visible" });
+    const clipboardKey = await page.evaluate(() => navigator.clipboard.readText());
+    check("el botón Copiar coloca la llave en el portapapeles", clipboardKey === generatedKey);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Rotar llave" }).click();
+    await secret.waitFor({ state: "visible" });
+    const rotatedKey = await secret.inputValue();
+    check("la rotación desde la UI reemplaza la llave visible", rotatedKey.startsWith("vbk_") && rotatedKey !== generatedKey);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Conexión del cerebro" }).waitFor();
+    const mobile = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+      dispatchVisible: Boolean(document.querySelector("#brain-dispatch-url")),
+    }));
+    const mobileOk =
+      mobile.content <= mobile.viewport + 1 &&
+      mobile.dispatchVisible &&
+      (await page.getByRole("button", { name: "Guardar conexión" }).isVisible()) &&
+      (await page.getByRole("button", { name: "Rotar llave" }).isVisible()) &&
+      (await page.getByRole("button", { name: "Revocar llave" }).isVisible()) &&
+      (await page.locator("[data-secret-once]").count()) === 0;
+    check("la vista móvil no desborda y la llave no reaparece al recargar", mobileOk);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Revocar llave" }).click();
+    await page.getByText("Llave revocada. Para reconectar, guarda la URL y se generará una llave nueva.").waitFor();
+    check("revocar desde la UI elimina la llave activa", (await page.locator('[data-brain-connection="revoked"]').count()) === 1);
+    await context.close();
+  } catch (error) {
+    check(
+      "pantalla Cerebro en escritorio y móvil",
+      false,
+      error instanceof Error ? error.message : String(error)
+    );
+  } finally {
+    await browser?.close().catch(() => {});
+  }
 }
 
 function tokenDe(url) {
@@ -91,6 +179,8 @@ const ownerEmail = `owner-${runId}@vocero.test`;
 // aunque el guion corra desde una sola máquina.
 const admin = client("198.51.100.10");
 const owner = client("198.51.100.11");
+let brainKeyA = "";
+let brainKeyB = "";
 
 try {
   const [existingData] = await sql`
@@ -134,10 +224,61 @@ try {
     "el superadmin conserva su membresía de negocio"
   );
   const principal = adminMemberships.data?.organizations?.find((org) => org.role === "owner");
+  assert.ok(principal?.id, "el primer registro debe conservar principal");
   check(
     "el primer superadmin conserva una sola membresía en principal",
     Boolean(principal) && adminMemberships.data?.organizations?.length === 1
   );
+
+  console.log("== Compatibilidad del cerebro principal ==");
+  const legacyKey = process.env.BOT_API_KEY;
+  const legacyWasAvailable = Boolean(legacyKey && legacyKey.length >= 16);
+  if (legacyWasAvailable) {
+    const legacyProfile = await admin.request("/api/bot/profile", {
+      headers: { "x-api-key": legacyKey },
+    });
+    check("la llave heredada autentica solo la organización principal", legacyProfile.response.status === 200);
+  }
+  const savedPrincipal = await expectStatus(
+    admin,
+    "PUT",
+    "/api/settings/brain",
+    { dispatchUrl: "http://127.0.0.1:19000/vocero/dispatch", healthUrl: null },
+    200,
+    "principal guarda su conexión de cerebro"
+  );
+  const principalKey = savedPrincipal.data?.apiKey ?? legacyKey ?? "";
+  check(
+    "la primera conexión principal importa la llave heredada sin volver a mostrarla",
+    legacyWasAvailable
+      ? savedPrincipal.data?.apiKey == null && savedPrincipal.data?.connection?.keyConfigured === true
+      : principalKey.startsWith("vbk_")
+  );
+  const storedPrincipal = await sql`
+    select key_hash, key_cipher from brain_connection
+    where organization_id = ${principal.id}
+  `;
+  check(
+    "la llave principal queda guardada como hash y ciphertext",
+    storedPrincipal[0]?.key_hash === createHash("sha256").update(principalKey).digest("hex") &&
+      storedPrincipal[0]?.key_cipher !== principalKey
+  );
+  const importedProfile = await admin.request("/api/bot/profile", {
+    headers: { "x-api-key": principalKey },
+  });
+  check("la llave importada conserva el acceso de la organización original", importedProfile.response.status === 200);
+  await expectStatus(
+    admin,
+    "DELETE",
+    "/api/settings/brain",
+    undefined,
+    200,
+    "principal puede revocar su llave de prueba"
+  );
+  const revokedPrincipalKey = await admin.request("/api/bot/profile", {
+    headers: { "x-api-key": legacyWasAvailable ? legacyKey : principalKey },
+  });
+  check("la fila tombstone evita que la variable antigua reactive la llave", revokedPrincipalKey.response.status === 401);
 
   const ownerSignupWithoutToken = await expectStatus(
     owner,
@@ -370,7 +511,7 @@ try {
   check(
     "el agente del nuevo tenant no se puede encender con la configuración global",
     enableAgent.response.status === 409 &&
-      String(enableAgent.data?.error?.message ?? "").includes("siguiente fase"),
+      String(enableAgent.data?.error?.message ?? "").includes("Ajustes → Cerebro"),
     `HTTP ${enableAgent.response.status}`
   );
 
@@ -426,6 +567,79 @@ try {
     foreignStageContact?.total === 0
   );
 
+  console.log("== Llaves y destinos de cerebro por organización ==");
+  const savedA = await expectStatus(
+    owner,
+    "PUT",
+    "/api/settings/brain",
+    {
+      dispatchUrl: "http://127.0.0.1:19001/vocero/dispatch",
+      healthUrl: null,
+    },
+    200,
+    "Cliente A guarda su destino de cerebro"
+  );
+  brainKeyA = savedA.data?.apiKey ?? "";
+  check("Cliente A recibe una llave nueva una sola vez", brainKeyA.startsWith("vbk_"));
+  const readA = await owner.request("/api/settings/brain");
+  check(
+    "GET de Ajustes no vuelve a revelar la llave completa",
+    readA.response.status === 200 && !JSON.stringify(readA.data).includes(brainKeyA)
+  );
+
+  await expectStatus(
+    owner,
+    "POST",
+    "/api/organizations/active",
+    { organizationId: organizationB.id },
+    200,
+    "el dueño cambia a Cliente B para configurar su cerebro"
+  );
+  const savedB = await expectStatus(
+    owner,
+    "PUT",
+    "/api/settings/brain",
+    {
+      dispatchUrl: "http://127.0.0.1:19002/vocero/dispatch",
+      healthUrl: null,
+    },
+    200,
+    "Cliente B guarda su propio destino de cerebro"
+  );
+  const firstKeyB = savedB.data?.apiKey ?? "";
+  brainKeyB = firstKeyB;
+  check(
+    "cada organización recibe una llave distinta",
+    brainKeyB.startsWith("vbk_") && brainKeyA !== brainKeyB
+  );
+  const rotatedB = await expectStatus(
+    owner,
+    "POST",
+    "/api/settings/brain/rotate",
+    undefined,
+    200,
+    "Cliente B puede rotar su llave"
+  );
+  brainKeyB = rotatedB.data?.apiKey ?? "";
+  check("la rotación emite una llave nueva", brainKeyB.startsWith("vbk_") && brainKeyB !== firstKeyB);
+  const oldKeyB = await owner.request("/api/bot/profile", {
+    headers: { "x-api-key": firstKeyB },
+  });
+  check("la llave anterior de B deja de autenticar inmediatamente", oldKeyB.response.status === 401);
+  const activeKeyA = await owner.request("/api/bot/profile", {
+    headers: { "x-api-key": brainKeyA },
+  });
+  check("rotar B no afecta la llave de A", activeKeyA.response.status === 200);
+
+  await expectStatus(
+    owner,
+    "POST",
+    "/api/organizations/active",
+    { organizationId: organizationA.id },
+    200,
+    "el dueño vuelve a Cliente A para continuar el self-test"
+  );
+
   const mediaBId = `ma_e2e_${runId}`;
   const conversationAId = `cv_e2e_a_${runId}`;
   const foreignContactConversationId = `cv_e2e_bad_${runId}`;
@@ -452,6 +666,33 @@ try {
       (${messageBId}, ${organizationB.id}, ${conversationBId}, 'in', 'text', ${`secreto-mensaje-${runId}`}, null, 'delivered', 'operator'),
       (${crossTenantMessageId}, ${organizationB.id}, ${conversationAId}, 'out', 'text', 'respuesta ajena', null, 'delivered', 'ai')
   `;
+
+  const contextA = await owner.request(
+    `/api/bot/context?conversationId=${encodeURIComponent(conversationAId)}`,
+    { headers: { "x-api-key": brainKeyA } }
+  );
+  const contextB = await owner.request(
+    `/api/bot/context?conversationId=${encodeURIComponent(conversationBId)}`,
+    { headers: { "x-api-key": brainKeyB } }
+  );
+  const crossAtoB = await owner.request(
+    `/api/bot/context?conversationId=${encodeURIComponent(conversationBId)}`,
+    { headers: { "x-api-key": brainKeyA } }
+  );
+  const crossBtoA = await owner.request(
+    `/api/bot/context?conversationId=${encodeURIComponent(conversationAId)}`,
+    { headers: { "x-api-key": brainKeyB } }
+  );
+  check("la llave de A lee su conversación", contextA.response.status === 200);
+  check("la llave de B lee su conversación", contextB.response.status === 200);
+  check("la llave de A no puede leer conversaciones de B", crossAtoB.response.status === 404);
+  check("la llave de B no puede leer conversaciones de A", crossBtoA.response.status === 404);
+  const crossMutation = await owner.request("/api/bot/ficha", {
+    method: "PUT",
+    headers: { "x-api-key": brainKeyA },
+    body: { conversationId: conversationBId, ficha: { secreto: "cruce" } },
+  });
+  check("la llave de A tampoco puede modificar conversaciones de B", crossMutation.response.status === 404);
   await sql`
     insert into agent_test_run (id, organization_id, status, score)
     values (${runAId}, ${organizationA.id}, 'done', 100)
@@ -544,6 +785,10 @@ try {
   );
   const blocked = await owner.request("/api/contacts");
   check("una sesión activa queda bloqueada al suspender su organización", blocked.response.status === 403, `HTTP ${blocked.response.status}`);
+  const botBlocked = await owner.request("/api/bot/profile", {
+    headers: { "x-api-key": brainKeyB },
+  });
+  check("la llave del cerebro de una organización suspendida se rechaza", botBlocked.response.status === 401, `HTTP ${botBlocked.response.status}`);
   await expectStatus(
     admin,
     "PATCH",
@@ -650,6 +895,8 @@ try {
     200,
     "el panel administrativo sigue disponible"
   );
+
+  await verificarPantallaCerebro();
 } catch (error) {
   failures++;
   console.error("  ✗ error E2E:", error instanceof Error ? error.message : error);

@@ -1,5 +1,5 @@
 import { apiError } from "@/lib/api";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
+import { withBotAuth } from "@/server/bot/auth";
 import { pensarPorElCerebro } from "@/server/bot/llm-proxy";
 
 export const dynamic = "force-dynamic";
@@ -11,21 +11,13 @@ export const maxDuration = 300;
  * de Ajustes → IA. Compatible con OpenAI: el SDK añade `chat/completions` a
  * su `base_url` (`{CRM}/api/bot/llm`), y por eso la ruta es comodín.
  *
- * Autentica como el resto de `/api/bot/*`, con `BOT_API_KEY`, que aquí llega
+ * Autentica como el resto de `/api/bot/*`, con la llave de esta organización, que aquí llega
  * también como `Authorization: Bearer` (lo que manda el SDK). La respuesta del
  * proveedor pasa tal cual, con su código: el cliente del cerebro ya sabe leer
  * los errores de un proveedor compatible con OpenAI. Ver
  * `src/server/bot/llm-proxy.ts`.
  */
-export async function POST(req: Request, { params }: { params: Promise<{ ruta: string[] }> }) {
-  const denied = requireBotKey(req);
-  if (denied) return denied;
-
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return apiError(409, "no_org", "La instancia aún no tiene organización");
-  }
-
+const proxyLlm = async (req: Request, organizationId: string, { params }: { params: Promise<{ ruta: string[] }> }) => {
   const { ruta } = await params;
   const r = await pensarPorElCerebro({
     organizationId,
@@ -35,4 +27,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ ruta: s
   });
   if (!r.ok) return apiError(r.status, r.code, r.message);
   return new Response(r.cuerpo, { status: r.status, headers: { "Content-Type": r.contentType } });
-}
+};
+
+export const POST = withBotAuth(proxyLlm);

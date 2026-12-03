@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { mediaDirStatus } from "@/server/media-dir";
 import { leerConfigDespacho } from "@/server/brains/config";
+import { hayDespachosConfigurados } from "@/server/brains/connection";
 import { iniciarWorker, tanda } from "@/server/dispatch/worker";
 import { iniciarRedDeSeguridad } from "@/server/dispatch/red-de-seguridad";
 import { cifrarSecretosEnClaro } from "@/server/zernio/secreto-guardado";
@@ -96,22 +97,22 @@ export async function encryptLegacySecrets(): Promise<void> {
  * mal configurado se dice aquí una vez, además de en la tarjeta «Quién
  * responde»: es el log que alguien mira cuando el agente no contesta.
  */
-export function resumeDispatch(): void {
-  const config = leerConfigDespacho();
-  if (config.active) {
+export async function resumeDispatch(): Promise<void> {
+  if (await hayDespachosConfigurados()) {
     iniciarWorker();
     // 075: lo que el cerebro recibió y nunca contestó se relanza, y al final
     // pasa a una persona.
     iniciarRedDeSeguridad();
     void tanda();
-    console.log(`[boot] despacho al cerebro activo → ${config.host}`);
+    console.log("[boot] worker de despacho multi-organización activo");
     return;
   }
-  if (config.problem === "url") {
+  const config = leerConfigDespacho();
+  if (!config.active && config.problem === "url") {
     console.error(
       "[boot] BRAIN_DISPATCH_URL no es una URL http:// o https:// válida (sin usuario:clave): el despacho al cerebro queda INACTIVO."
     );
-  } else if (config.problem === "sin_llave") {
+  } else if (!config.active && config.problem === "sin_llave") {
     console.error(
       "[boot] BRAIN_DISPATCH_URL está definida pero falta BOT_API_KEY (mínimo 16 caracteres): el despacho al cerebro queda INACTIVO."
     );

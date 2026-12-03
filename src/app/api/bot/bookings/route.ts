@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { apiError, parseBody } from "@/lib/api";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
+import { parseBody } from "@/lib/api";
+import { withBotAuth } from "@/server/bot/auth";
 import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
 import {
   createSessionBooking,
@@ -34,16 +34,13 @@ const rescheduleSchema = z.object({
   startUtc: z.string().min(1),
 });
 
-export async function POST(req: Request) {
-  const gate = await guard(req);
-  if ("response" in gate) return gate.response;
-
+const createBooking = async (req: Request, organizationId: string) => {
   const body = await parseBody(req, createSchema);
   if (!body.ok) return body.response;
 
   try {
     const result = await createSessionBooking({
-      organizationId: gate.organizationId,
+      organizationId,
       conversationId: body.data.conversationId,
       startUtc: body.data.startUtc,
       notes: body.data.notes ?? null,
@@ -55,18 +52,15 @@ export async function POST(req: Request) {
   } catch (err) {
     return bookingErrorResponse(err);
   }
-}
+};
 
-export async function PATCH(req: Request) {
-  const gate = await guard(req);
-  if ("response" in gate) return gate.response;
-
+const moveBooking = async (req: Request, organizationId: string) => {
   const body = await parseBody(req, rescheduleSchema);
   if (!body.ok) return body.response;
 
   try {
     const result = await rescheduleForConversation({
-      organizationId: gate.organizationId,
+      organizationId,
       conversationId: body.data.conversationId,
       startUtc: body.data.startUtc,
     });
@@ -75,23 +69,21 @@ export async function PATCH(req: Request) {
   } catch (err) {
     return bookingErrorResponse(err);
   }
-}
+};
 
 /* Cancelar NO existe por esta superficie a propósito: esa decisión es del
  * dueño del negocio, no del agente. El camino es el handoff. */
 
-type Gate = { organizationId: string } | { response: Response };
+const createBookingAuth = withBotAuth(createBooking);
+const moveBookingAuth = withBotAuth(moveBooking);
 
-async function guard(req: Request): Promise<Gate> {
-  if (!agendaEnabled()) return { response: agendaDisabledResponse() };
-  const denied = requireBotKey(req);
-  if (denied) return { response: denied };
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return {
-      response: apiError(409, "no_org", "La instancia aún no tiene organización"),
-    };
-  }
-  return { organizationId };
+export async function POST(req: Request) {
+  if (!agendaEnabled()) return agendaDisabledResponse();
+  return createBookingAuth(req);
+}
+
+export async function PATCH(req: Request) {
+  if (!agendaEnabled()) return agendaDisabledResponse();
+  return moveBookingAuth(req);
 }
 

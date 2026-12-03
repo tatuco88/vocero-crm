@@ -66,8 +66,8 @@ export const envSchema = z.object({
   // (los guiones locales la conducen a mano por /api/dev/red-de-seguridad).
   RED_DE_SEGURIDAD_MS: z.coerce.number().int().min(0).default(60_000),
   WA_MOCK_ENABLED: z.string().optional(),
-  // API key de un cerebro externo que conduzca la conversación por /api/bot/*.
-  // Sin ella, toda esa superficie responde 401.
+  // Llave heredada de la instalación original. Tras el upgrade, las nuevas
+  // llaves viven cifradas por organización en brain_connection.
   BOT_API_KEY: z.string().optional(),
   // «Quién responde a tus clientes»: el /health del cerebro externo (Nea),
   // consultado desde el servidor. Ej.: http://nea:8000/health (alias de la
@@ -78,8 +78,9 @@ export const envSchema = z.object({
   // configuración y lo demás sigue funcionando (server/bot/status.ts).
   BRAIN_HEALTH_URL: z.string().optional(),
   // 021: a dónde le despacha el CRM cada turno al cerebro externo. Ej.:
-  // http://nea:8000/vocero/dispatch. Con ella, `BOT_API_KEY` y el interruptor
-  // del Agente encendido, contesta el cerebro (036). Tampoco se valida aquí,
+  // http://nea:8000/vocero/dispatch. Como fallback solo para `principal`, junto
+  // con `BOT_API_KEY` heredada y el interruptor del Agente encendido (036).
+  // Tampoco se valida aquí,
   // por lo mismo que la de arriba: mal escrita, el despacho queda inactivo y
   // la tarjeta lo dice (server/brains/config.ts).
   BRAIN_DISPATCH_URL: z.string().optional(),

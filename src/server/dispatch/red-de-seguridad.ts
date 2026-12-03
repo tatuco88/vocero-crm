@@ -2,7 +2,7 @@ import { and, desc, eq, gt, isNull, lte, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { getEnv } from "@/lib/env";
-import { leerConfigDespacho } from "@/server/brains/config";
+import { leerConfigCerebro } from "@/server/brains/connection";
 import { rafagaDe } from "@/server/brains/deliver";
 import { windowMsFor } from "@/server/channels/capabilities";
 import { todoEsCierre } from "@/server/dispatch/cierres";
@@ -246,7 +246,7 @@ async function leer(fila: FilaDespacho, ahora: Date) {
       relaunchCount: fila.relaunchCount,
       hayPosterior: Boolean(posterior),
       hayRespuesta: Boolean(salida),
-      despachoActivo: leerConfigDespacho().active,
+      despachoActivo: (await leerConfigCerebro(org)).active,
       agenteEncendido: perfil?.enabled === true,
       conversacion: conv
         ? {

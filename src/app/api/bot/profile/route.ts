@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { apiError } from "@/lib/api";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
+import { withBotAuth } from "@/server/bot/auth";
 import { serializeBotProfile, type BotLlm } from "@/server/bot/profile";
 import { resolveAiProvider } from "@/lib/ai/provider";
 
@@ -13,15 +13,7 @@ export const dynamic = "force-dynamic";
  * refleja lo que el dueño dejó en la UI al momento (el TTL vive del lado del
  * bot, que es quien sabe cada cuánto le conviene releer).
  */
-export async function GET(req: Request) {
-  const denied = requireBotKey(req);
-  if (denied) return denied;
-
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return apiError(409, "no_org", "La instancia aún no tiene organización");
-  }
-
+const getProfile = async (_req: Request, organizationId: string) => {
   const db = getDb();
   const profiles = await db
     .select()
@@ -46,3 +38,6 @@ export async function GET(req: Request) {
 
   return Response.json(serializeBotProfile(profile, kb, llm));
 }
+
+
+export const GET = withBotAuth(getProfile);

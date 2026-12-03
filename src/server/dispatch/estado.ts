@@ -2,7 +2,8 @@ import { and, count, desc, eq, inArray, isNotNull, type SQL } from "drizzle-orm"
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import type { BrainDispatchDto } from "@/lib/brain-status";
-import { leerConfigDespacho, type ConfigDespacho } from "@/server/brains/config";
+import { leerConfigCerebro } from "@/server/brains/connection";
+import type { ConfigDespacho } from "@/server/brains/config";
 
 /**
  * 021 — Lo que «Quién responde» enseña del despacho: a quién se le empuja,
@@ -36,9 +37,8 @@ const SIN_HECHOS: Hechos = { lastDeliveredAt: null, lastFailure: null, pending: 
 export async function estadoDelDespacho(
   organizationId: string
 ): Promise<BrainDispatchDto> {
-  const config = leerConfigDespacho();
-  // Sin variable no se le pregunta nada a la base: una instancia que no
-  // despacha no paga tres consultas cada vez que se pinta la tarjeta.
+  const config = await leerConfigCerebro(organizationId);
+  // Sin destino no se consultan los hechos del outbox.
   if (!config.active && config.host === null && config.problem === null) {
     return dispatchDto(config, SIN_HECHOS);
   }

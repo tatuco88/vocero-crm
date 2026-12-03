@@ -260,6 +260,13 @@
       "when": 1796240393407,
       "tag": "0036_hash_invitacion",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796259892245,
+      "tag": "0037_brain_connection",
+      "breakpoints": true
     }
   ]
 }

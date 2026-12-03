@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { leerConfigDespacho } from "@/server/brains/config";
-import { puedeUsarCerebroGlobal } from "@/server/auth/politica-organizaciones";
+import { leerConfigCerebro } from "@/server/brains/connection";
 import {
   construirEvento,
   entregar,
@@ -153,19 +152,13 @@ export async function tanda(ahora: Date = new Date()): Promise<number> {
 
 async function procesar(fila: FilaDespacho): Promise<void> {
   const [organizacion] = await getDb()
-    .select({ slug: schema.organization.slug, status: schema.organization.status })
+    .select({ status: schema.organization.status })
     .from(schema.organization)
     .where(eq(schema.organization.id, fila.organizationId))
     .limit(1);
-  // El outbox queda intacto para poder retomarlo al reactivar `principal`.
-  // Los tenants nuevos esperan la configuración de cerebro de la fase 3.
-  if (
-    !organizacion ||
-    !puedeUsarCerebroGlobal(organizacion.slug) ||
-    organizacion.status !== "active"
-  ) return;
+  if (!organizacion || organizacion.status !== "active") return;
 
-  const config = leerConfigDespacho();
+  const config = await leerConfigCerebro(fila.organizationId);
   if (!config.active) {
     // Quedó de antes de que se quitara o se rompiera la configuración: ya no
     // hay a quién entregarlo, y el agente incluido vuelve a ser quien manda.

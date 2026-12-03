@@ -1,6 +1,6 @@
 # Roadmap: varios clientes y varios teléfonos
 
-**Estado:** fases 0, 1 y 2 completadas y verificadas localmente; siguiente: fase 3 — cerebro por organización
+**Estado:** fases 0, 1, 2 y 3 completadas y verificadas localmente; siguiente: fase 4 — varios teléfonos por organización
 **Objetivo:** una instalación de Vocero atiende a varias empresas aisladas. Cada empresa tiene su equipo, configuración de agente y uno o más números oficiales de WhatsApp Cloud API.
 
 ## Decisión de alcance ratificada
@@ -15,7 +15,7 @@ El límite de seguridad no cambia: cada negocio solo puede ver y modificar sus d
 
 - El esquema incorpora `organization_id` y el helper `scoped()`. La fase 2 auditó rutas, consultas, uniones, subconsultas, SSE, webhooks, adjuntos, búsquedas, resultados y workers; los filtros de tenant se reforzaron y el self-test cubre los cruces principales.
 - El alta inicial crea `principal` y su primer propietario-superadmin. La fase 1 añade administración, invitaciones, selección de organización activa y validación de membresía. Typecheck, lint, build, 1.722 pruebas unitarias, migraciones de instalación vacía/existente y 54 comprobaciones E2E pasan; selector y consola se revisaron a 1440px y 390px.
-- La API del cerebro usa `BOT_API_KEY` global, y el despacho usa `BRAIN_DISPATCH_URL` global. `resolveInstanceOrg()` busca y cachea la primera organización.
+- La fase 3 ya guarda por organización las URL del cerebro/despacho y una llave API cifrada; autentica por hash, admite rotación y revocación, y limita la configuración global heredada a `principal` mientras no tenga una fila administrada.
 - WhatsApp Cloud API ya enruta webhooks por `phone_number_id`, pero `meta_credentials_org_uq` permite una sola conexión por organización. El envío saliente busca credenciales por organización, así que todavía no puede elegir entre varias líneas.
 - Las credenciales de WhatsApp se cifran en reposo y las conexiones existentes ya tienen una fila que se puede migrar conservando su organización.
 
@@ -37,16 +37,16 @@ Referencias: `src/server/auth/on-signup.ts`, `src/lib/auth/session.ts`, `src/ser
 | **0. Ratificar el alcance — completada** | Ratificar la enmienda constitucional y definir el alta por operador, invitación de un solo uso, suspensión sin borrado y ausencia de acceso automático del operador a los chats. | Constitución 1.5.0 y ADR-003 aceptado el 2026-12-02. |
 | **1. Contexto de organización — completada** | Incorporar selección de organización activa; verificar la membresía en cada petición; soportar invitaciones y alta controlada de otra empresa; evitar que IDs enviados por el navegador determinen el tenant. Conservar el acceso de la organización existente tras actualizar. | Gates de código y migración pasan; 54 comprobaciones E2E cubren dos tenants, invitaciones, suspensión, lectura/escritura cruzada y bloqueo del cerebro global; consola y selector revisados en escritorio y móvil. |
 | **2. Aislamiento completo — completada** | Auditar consultas HTTP, componentes de servidor, SSE, webhooks, adjuntos, búsquedas, resultados y trabajos en segundo plano. Reforzar las uniones y escrituras por tenant, separar lotes mixtos de webhooks y revisar rate limits y errores. | Typecheck, lint, build y 1.728 pruebas unitarias pasan; self-test PostgreSQL: 68/68 comprobaciones. Se verifican lecturas/escrituras cruzadas, búsqueda, eventos, medios, resultados y Laboratorio. Sin migración ni cambio de contrato público. |
-| **3. Cerebro por organización** | Sustituir la configuración única por credenciales de API y destino de despacho asociados a cada organización. Guardar secretos cifrados o hashes de verificación, permitir rotación/revocación y resolver el tenant desde la credencial autenticada o la conversación. Mantener compatibilidad de actualización para la instalación actual. | Dos organizaciones usan cerebros y secretos distintos; una petición autenticada para una no puede leer ni modificar la otra. |
+| **3. Cerebro por organización — completada** | Sustituir la configuración única por credenciales de API y destino de despacho asociados a cada organización. Guardar secretos cifrados o hashes de verificación, permitir rotación/revocación y resolver el tenant desde la credencial autenticada o la conversación. Mantener compatibilidad de actualización para la instalación actual. | Gates locales pasan; 1.730+ pruebas unitarias, self-test PostgreSQL/Playwright 98/98 y migración 0037 desde una base de fase 2 verificada preservando la organización existente. Dos organizaciones usan llaves y destinos aislados; guardar, copiar, rotar y revocar se comprobó en escritorio y móvil. |
 | **4. Varios teléfonos por organización** | Permitir varias conexiones Cloud API por negocio; conservar token cifrado por conexión; enrutar eventos, estados, medios, plantillas y respuestas por la conexión correcta. Asociar la conversación a su línea de entrada y permitir elegir línea para conversaciones iniciadas manualmente. Desconectar una línea sin borrar las demás ni sus conversaciones. | Dos números de prueba de una organización reciben y envían correctamente; un mensaje de una línea nunca sale por otra y una segunda organización permanece aislada. |
 | **5. Operación y capacidad** | Medir actividad, errores de Meta, reintentos y pendientes por organización y por línea, sin registrar secretos. Limitar abusos por tenant y observar CPU, memoria, Postgres y latencia durante el piloto compartido. Antes de ejecutar varias réplicas, reemplazar el bus SSE en memoria por uno compartido y definir dónde corren los workers. | El piloto tiene métricas y alertas operativas; las decisiones de VPS dedicado o réplicas se basan en carga observada y límites reales del proveedor. |
 | **6. Piloto gradual** | Migrar la organización actual sin cambiar sus IDs ni perder datos; conectar una segunda empresa de prueba; luego incorporar clientes reales de forma escalonada (2, 3 y hasta 5 inicialmente). Revisar métricas y fallos antes de aumentar. | Cada etapa funciona durante el periodo acordado sin cruces de datos, pérdida de webhooks ni crecimiento sostenido de pendientes; queda documentado el consumo real. |
 
 ## Orden recomendado
 
-1. Especificar e implementar selección de organización y aislamiento de extremo a extremo.
-2. Llevar las credenciales del cerebro y el despacho al ámbito de cada organización.
-3. Añadir varias líneas de WhatsApp por organización y asociar cada conversación a su línea.
+1. Selección de organización y aislamiento de extremo a extremo (fases 1 y 2, completadas).
+2. Credenciales del cerebro y destino del despacho por organización (fase 3, completada).
+3. Añadir varias líneas de WhatsApp por organización y asociar cada conversación a su línea (fase 4, siguiente).
 4. Instrumentar el servicio y hacer el piloto con pocos clientes antes de aumentar la carga.
 
 No conviene empezar por aumentar CPU: primero hay que corregir el enrutamiento y aislamiento que hoy presuponen una sola empresa. El servidor actual puede servir para un piloto pequeño si sus cuotas reales lo permiten; este roadmap no promete capacidad para picos de producción sin medirlos.
@@ -69,4 +69,4 @@ No conviene empezar por aumentar CPU: primero hay que corregir el enrutamiento y
 
 ## Especificación siguiente
 
-Las fases 0, 1 y 2 están completas. La siguiente es la fase 3: guardar y resolver las credenciales del cerebro y el destino del despacho por organización, con rotación y revocación. Los tenants nuevos siguen en bandeja manual hasta implementar el cerebro por organización; la incorporación de clientes reales espera también a completar la fase de varias líneas de WhatsApp.
+Las fases 0, 1, 2 y 3 están completas. La siguiente es la fase 4: varias líneas de WhatsApp por organización, con enrutamiento de entrada y salida por la conexión correcta. La fase 3 deja a los tenants nuevos conectar su propio cerebro; antes de incorporar clientes reales con varias líneas, hay que completar y probar ese enrutamiento.
