@@ -34,4 +34,4 @@
 - [x] T019a Typecheck y lint directos con las dependencias del repo (el comando `pnpm` falló antes de arrancar).
 - [ ] T019b Vitest, build y E2E; corregir hasta verde.
 - [x] T020 Actualizar roadmap, README, AGENTS y documentación de operación/capacidad.
-- [ ] T021 Limpiar temporales y dejar un commit local de fase 5, sin push.
+- [x] T021 Limpiar temporales y dejar un commit local de fase 5, sin push (`db37eaf`).

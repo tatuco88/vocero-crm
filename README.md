@@ -948,6 +948,9 @@ Laboratorio aún corre dentro del proceso web y no tiene lease distribuido.
 Antes de habilitar varias réplicas hay que volver durable su ejecución y su
 recuperación.
 
+El [runbook del piloto gradual](specs/086-piloto-gradual/runbook.md) define las
+verificaciones, etapas de 1 a 5 clientes y señales para detener nuevas altas.
+
 ## Stack
 
 Next.js 15 (App Router) + React 19 · TypeScript estricto · PostgreSQL +
